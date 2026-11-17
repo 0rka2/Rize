@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import 'habit_icons.dart';
 
 const _tileRadius = 8.0;
+const _pastDayOpacity = 0.6;
 
 class RecentHabitsTable extends StatelessWidget {
   const RecentHabitsTable({
@@ -13,6 +14,8 @@ class RecentHabitsTable extends StatelessWidget {
     required this.isActiveOn,
     required this.onOpenHabit,
     required this.onTrackDay,
+    required this.onEditDay,
+    this.emptyMessage = 'No habits',
     super.key,
   });
 
@@ -21,6 +24,8 @@ class RecentHabitsTable extends StatelessWidget {
   final bool Function(Habit, DateTime) isActiveOn;
   final ValueChanged<Habit> onOpenHabit;
   final void Function(Habit, DateTime) onTrackDay;
+  final void Function(Habit, DateTime) onEditDay;
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +96,10 @@ class RecentHabitsTable extends StatelessWidget {
                         ),
                       ),
                       for (final day in days)
-                        _dateHeading(context, day, tileSize),
+                        Opacity(
+                          opacity: day == today ? 1 : _pastDayOpacity,
+                          child: _dateHeading(context, day, tileSize),
+                        ),
                     ],
                   ),
                   for (final habit in habits)
@@ -101,6 +109,11 @@ class RecentHabitsTable extends StatelessWidget {
             },
           ),
         ),
+        if (habits.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Text(emptyMessage),
+          ),
       ],
     );
   }
@@ -213,9 +226,12 @@ class RecentHabitsTable extends StatelessWidget {
           _DayMarker(
             habit: habit,
             day: day,
+            isToday: day == today,
+            active: isActiveOn(habit, day),
             size: tileSize,
             repeat: repeat[dayKey(day)],
-            onTap: isActiveOn(habit, day) ? () => onTrackDay(habit, day) : null,
+            onTap: () => onTrackDay(habit, day),
+            onLongPress: () => onEditDay(habit, day),
           ),
       ],
     );
@@ -226,21 +242,26 @@ class _DayMarker extends StatelessWidget {
   const _DayMarker({
     required this.habit,
     required this.day,
+    required this.isToday,
+    required this.active,
     required this.size,
     required this.repeat,
     required this.onTap,
+    required this.onLongPress,
   });
 
   final Habit habit;
   final DateTime day;
+  final bool isToday;
+  final bool active;
   final double size;
   final RepeatMark? repeat;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final color = Color(habit.colorValue);
-    final active = onTap != null;
     final slip = active && habit.isQuitSlipOn(day);
     final progress = active ? habit.dailyProgressOn(day) : 0.0;
     final complete = progress == 1;
@@ -260,7 +281,7 @@ class _DayMarker extends StatelessWidget {
     final date = MaterialLocalizations.of(context).formatFullDate(day);
     final label = '${habit.name}, $date, $status';
 
-    return Tooltip(
+    final marker = Tooltip(
       message: label,
       excludeFromSemantics: true,
       child: Semantics(
@@ -269,7 +290,8 @@ class _DayMarker extends StatelessWidget {
         enabled: active,
         child: InkWell(
           key: ValueKey('recent-${habit.id}-${dayKey(day)}'),
-          onTap: onTap,
+          onTap: active ? onTap : null,
+          onLongPress: active ? onLongPress : null,
           child: SizedBox(
             height: 56,
             child: Center(
@@ -297,24 +319,16 @@ class _DayMarker extends StatelessWidget {
                             backgroundColor: color.withValues(alpha: 0.25),
                           ),
                         )
-                        : !complete && !muted
-                        ? Container(
-                          width: size * 0.7,
-                          height: size * 0.7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: color.withValues(alpha: 0.60),
-                              width: 2,
-                            ),
-                          ),
-                        )
                         : null,
               ),
             ),
           ),
         ),
       ),
+    );
+    return Opacity(
+      opacity: isToday || complete ? 1 : _pastDayOpacity,
+      child: marker,
     );
   }
 }
