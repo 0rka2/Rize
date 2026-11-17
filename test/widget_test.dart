@@ -115,6 +115,57 @@ void _setCategoryTestViewport(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('Overall combines live check-ins and keeps each tab in place', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            Habit(
+              id: 'read',
+              name: 'Read',
+              startDate: today,
+              dailyCounts: {dayKey(today): 1},
+            ),
+            Habit(id: 'walk', name: 'Walk', startDate: today),
+          ];
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    await tester.tap(_viewMenuItem('Last 5 days'));
+    await tester.pumpAndSettle();
+
+    final overallTab = find.widgetWithText(NavigationDestination, 'Overall');
+    final habitsTab = find.widgetWithText(NavigationDestination, 'Habits');
+    final settingsTab = find.widgetWithText(NavigationDestination, 'Settings');
+    await tester.tap(overallTab);
+    await tester.pumpAndSettle();
+    expect(find.text('50%'), findsOneWidget);
+    expect(tester.widget<NavigationDestination>(settingsTab).enabled, isFalse);
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(find.text('No habit activity this month'), findsOneWidget);
+
+    await tester.tap(habitsTab);
+    await tester.pumpAndSettle();
+    expect(find.byType(RecentHabitsTable), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('recent-walk-${dayKey(today)}')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(overallTab);
+    await tester.pumpAndSettle();
+    expect(find.text('No habit activity this month'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('2 of 2 habit-days complete'), findsOneWidget);
+  });
+
   testWidgets(
     'habit editor saves multiple presets and clears them from details',
     (tester) async {
@@ -1397,6 +1448,8 @@ void main() {
   testWidgets(
     'Today timeline updates historical progress and applies the edit window',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 664));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final today = DateUtils.dateOnly(DateTime.now());
       final editable = shiftHabitDay(today, -7);
       final readOnly = shiftHabitDay(today, -8);

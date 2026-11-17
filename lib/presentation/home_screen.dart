@@ -11,6 +11,7 @@ import 'habit_detail_screen.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'overall_screen.dart';
 import 'recent_habits_table.dart';
 import 'today_timeline.dart';
 import 'unsaved_changes.dart';
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _trackingEditorOpen = false;
   bool _isLoading = true;
   bool _hasStorageError = false;
+  int _selectedTab = 0;
   _HabitView _habitView = _HabitView.progressBars;
   HabitCompletionFilter _completionFilter = HabitCompletionFilter.all;
   String? _selectedCategoryId;
@@ -394,8 +396,9 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'No matching habits in ${selectedCategory.name}';
     final showHabitMenus = !_isLoading && _habits.isNotEmpty;
 
-    return Scaffold(
-      body: SafeArea(
+    return _buildTabs(
+      today: today,
+      habits: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadHabits,
           child: CustomScrollView(
@@ -581,6 +584,63 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTabs({required Widget habits, required DateTime today}) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _selectedTab,
+        children: [
+          habits,
+          SafeArea(
+            child: RefreshIndicator(
+              onRefresh: _loadHabits,
+              child: OverallScreen(
+                habits: _habits,
+                today: today,
+                isLoading: _isLoading,
+                storageMessage:
+                    _hasStorageError ? const _StorageMessage() : null,
+                isActiveOn: (habit, day) => _isActiveOn(habit, day, today),
+                onOpenHabit: _openDetails,
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (index) => setState(() => _selectedTab = index),
+        backgroundColor: AppColors.charcoalGrey,
+        indicatorColor: AppColors.burntOrange.withValues(alpha: 0.2),
+        height: 64,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(
+              Icons.home_rounded,
+              color: AppColors.burntOrange,
+            ),
+            label: 'Habits',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_rounded),
+            selectedIcon: Icon(
+              Icons.bar_chart_rounded,
+              color: AppColors.burntOrange,
+            ),
+            label: 'Overall',
+            tooltip: 'Overall performance',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            label: 'Settings',
+            tooltip: 'Settings coming later',
+            enabled: false,
+          ),
+        ],
       ),
     );
   }
