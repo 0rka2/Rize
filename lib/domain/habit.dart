@@ -115,6 +115,17 @@ class Habit {
 
   double countOn(DateTime day) => (dailyCounts[dayKey(day)] ?? 0).toDouble();
 
+  bool isActiveOn(DateTime day, {required DateTime today}) {
+    final key = dayKey(day);
+    if (dailyCounts.containsKey(key) || hasNoteSlipOn(day)) return true;
+    final start = startDate;
+    if (start != null) return !day.isBefore(shiftHabitDay(start, 0));
+    if (type == HabitType.quit) return day == today;
+    return day == today ||
+        dailyCounts.keys.any((date) => date.compareTo(key) < 0) ||
+        noteSlipDays.any((date) => date.compareTo(key) < 0);
+  }
+
   double get dailyTrackingThreshold =>
       type == HabitType.quit ? quitLimit : target;
 
@@ -159,15 +170,16 @@ class Habit {
     return (count / target).clamp(0.0, 1.0);
   }
 
-  bool _hasStartedOn(DateTime day) =>
-      !shiftHabitDay(day, 0).isBefore(
-        shiftHabitDay(startDate ?? DateTime.now(), 0),
-      ) ||
+  bool _hasStartedOn(DateTime day, {DateTime? today}) =>
+      !shiftHabitDay(
+        day,
+        0,
+      ).isBefore(shiftHabitDay(startDate ?? today ?? DateTime.now(), 0)) ||
       dailyCounts.containsKey(dayKey(day));
 
-  bool isCompleteOn(DateTime day) {
+  bool isCompleteOn(DateTime day, {DateTime? today}) {
     if (type == HabitType.quit) {
-      return !isQuitSlipOn(day) && _hasStartedOn(day);
+      return !isQuitSlipOn(day) && _hasStartedOn(day, today: today);
     }
     final count = countOn(day);
     if (trackingMode == TrackingMode.yesNo) return count > 0;
@@ -238,6 +250,33 @@ class Habit {
     allowIncompleteToday: type == HabitType.build,
   );
 
+  int bestCalendarDayStreak(DateTime today) {
+    final lastDay = shiftHabitDay(today, 0);
+    final completed = _completedDates(lastDay);
+    // Quit habits also count days without an explicit check-in after starting.
+    var firstDay =
+        type == HabitType.quit
+            ? shiftHabitDay(startDate ?? DateTime.now(), 0)
+            : null;
+    if (completed.isNotEmpty &&
+        (firstDay == null || completed.first.isBefore(firstDay))) {
+      firstDay = completed.first;
+    }
+    if (firstDay == null) return 0;
+
+    var streak = 0;
+    var best = 0;
+    for (
+      var day = firstDay;
+      !day.isAfter(lastDay);
+      day = shiftHabitDay(day, 1)
+    ) {
+      streak = isCompleteOn(day) ? streak + 1 : 0;
+      if (streak > best) best = streak;
+    }
+    return best;
+  }
+
   int _countConsecutiveDays(
     DateTime today, {
     required bool allowIncompleteToday,
@@ -270,7 +309,7 @@ class Habit {
       return 0;
     }
     if (period != GoalPeriod.weekly && period != GoalPeriod.monthly) {
-      return isCompleteOn(selectedDay) ? 1 : 0;
+      return isCompleteOn(selectedDay, today: lastEligibleDay) ? 1 : 0;
     }
 
     final firstDay = _periodStart(selectedDay, period);
@@ -286,7 +325,7 @@ class Habit {
       !day.isAfter(endDay);
       day = shiftHabitDay(day, 1)
     ) {
-      if (isCompleteOn(day)) completedDays++;
+      if (isCompleteOn(day, today: lastEligibleDay)) completedDays++;
     }
     return completedDays;
   }
@@ -369,6 +408,12 @@ class Habit {
     var activeSince = shiftHabitDay(startDate ?? lastDay, 0);
     if (completed.isNotEmpty && completed.first.isBefore(activeSince)) {
       activeSince = completed.first;
+    }
+    if (scheduled && startDate == null) {
+      for (final key in dailyCounts.keys) {
+        final day = DateTime.tryParse(key);
+        if (day != null && day.isBefore(activeSince)) activeSince = day;
+      }
     }
     final first =
         start.isAfter(activeSince) ? shiftHabitDay(start, 0) : activeSince;

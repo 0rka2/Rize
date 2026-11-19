@@ -4,7 +4,7 @@ import '../domain/habit.dart';
 import '../theme/app_colors.dart';
 import 'habit_icons.dart';
 
-typedef _DayCompletion = ({int completed, int active});
+typedef DayCompletion = ({int completed, int active});
 
 class OverallScreen extends StatefulWidget {
   const OverallScreen({
@@ -12,6 +12,7 @@ class OverallScreen extends StatefulWidget {
     required this.today,
     required this.isLoading,
     required this.isActiveOn,
+    required this.completionBetween,
     required this.onOpenHabit,
     this.storageMessage,
     super.key,
@@ -21,6 +22,8 @@ class OverallScreen extends StatefulWidget {
   final DateTime today;
   final bool isLoading;
   final bool Function(Habit habit, DateTime day) isActiveOn;
+  final Map<DateTime, DayCompletion> Function(DateTime start, DateTime end)
+  completionBetween;
   final ValueChanged<Habit> onOpenHabit;
   final Widget? storageMessage;
 
@@ -31,31 +34,10 @@ class OverallScreen extends StatefulWidget {
 class _OverallScreenState extends State<OverallScreen> {
   DateTime? _selectedMonth;
 
-  Map<DateTime, _DayCompletion> _monthCompletion(DateTime month) {
+  Map<DateTime, DayCompletion> _monthCompletion(DateTime month) {
     final lastDay = DateTime(month.year, month.month + 1, 0);
     final end = lastDay.isAfter(widget.today) ? widget.today : lastDay;
-    final repeatMarks = [
-      for (final habit in widget.habits)
-        habit.repeatMarks(month, end, today: widget.today),
-    ];
-    final days = <DateTime, _DayCompletion>{};
-
-    for (var day = month; !day.isAfter(end); day = shiftHabitDay(day, 1)) {
-      final key = dayKey(day);
-      var completed = 0;
-      var active = 0;
-      for (var index = 0; index < widget.habits.length; index++) {
-        final habit = widget.habits[index];
-        if (!widget.isActiveOn(habit, day) ||
-            repeatMarks[index].containsKey(key)) {
-          continue;
-        }
-        active++;
-        if (habit.isCompleteOn(day)) completed++;
-      }
-      if (active > 0) days[day] = (completed: completed, active: active);
-    }
-    return days;
+    return widget.completionBetween(month, end);
   }
 
   @override
@@ -148,7 +130,7 @@ class _MonthCalendar extends StatelessWidget {
 
   final DateTime month;
   final DateTime today;
-  final Map<DateTime, _DayCompletion> completion;
+  final Map<DateTime, DayCompletion> completion;
   final VoidCallback onPrevious;
   final VoidCallback? onNext;
 
@@ -234,7 +216,7 @@ class _CalendarDay extends StatelessWidget {
   final DateTime day;
   final DateTime month;
   final DateTime today;
-  final Map<DateTime, _DayCompletion> completion;
+  final Map<DateTime, DayCompletion> completion;
 
   @override
   Widget build(BuildContext context) {
@@ -297,7 +279,7 @@ class _CalendarDay extends StatelessWidget {
 class _MonthlySummary extends StatelessWidget {
   const _MonthlySummary({required this.completion});
 
-  final Map<DateTime, _DayCompletion> completion;
+  final Map<DateTime, DayCompletion> completion;
 
   @override
   Widget build(BuildContext context) {

@@ -229,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return null;
 
       final habit = _habits.firstWhere((item) => item.id == id);
-      final count = await showModalBottomSheet<double>(
+      final savedHabit = await showModalBottomSheet<Habit>(
         context: context,
         isScrollControlled: true,
         isDismissible: true,
@@ -242,22 +242,31 @@ class _HomeScreenState extends State<HomeScreen> {
               repository: widget.repository,
               initialNote: initialNote,
               onSetSlip: (day, isSlip) => _setNoteSlip(id, day, isSlip),
+              onSave: (count, note) async {
+                final result = await _saveTrackingChange(
+                  id,
+                  (current) {
+                    // Preserve a slip already saved through the note editor.
+                    if (count == current.countOn(day) &&
+                        (current.hasNoteSlipOn(day) ||
+                            !identical(current, habit))) {
+                      return current;
+                    }
+                    return current.setCount(day, count);
+                  },
+                  note:
+                      note == null
+                          ? null
+                          : (habitId: id, day: day, content: note),
+                );
+                return result.habit;
+              },
             ),
       );
       if (!mounted) return null;
+      if (savedHabit != null) return savedHabit;
       final current = _habits.firstWhere((item) => item.id == id);
-      if (count == null) return identical(current, habit) ? null : current;
-      // A slip edit already saved the day's state, including a missing count.
-      if (count == current.countOn(day) &&
-          (current.hasNoteSlipOn(day) || !identical(current, habit))) {
-        return current;
-      }
-
-      final result = await _saveTrackingChange(
-        id,
-        (current) => current.setCount(day, count),
-      );
-      return result.habit;
+      return identical(current, habit) ? null : current;
     } finally {
       _trackingEditorOpen = false;
     }
@@ -265,15 +274,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<({Habit? habit, bool openEditor})> _saveTrackingChange(
     String id,
-    Habit? Function(Habit) change,
-  ) => _queueHabitWrite(() async {
+    Habit? Function(Habit) change, {
+    ({String habitId, DateTime day, String content})? note,
+  }) => _queueHabitWrite(() async {
     if (!mounted) return (habit: null, openEditor: false);
     final current = _habits.firstWhere((habit) => habit.id == id);
     final updated = change(current);
     if (updated == null) return (habit: null, openEditor: true);
+    if (identical(current, updated) && note == null) {
+      return (habit: current, openEditor: false);
+    }
     final saved = await _saveHabits([
       for (final habit in _habits) habit.id == id ? updated : habit,
-    ]);
+    ], note: note);
     return (habit: saved ? updated : null, openEditor: false);
   });
 
@@ -289,11 +302,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<bool> _saveHabits(
     List<Habit> habits, {
     List<HabitCategory>? customCategories,
+    ({String habitId, DateTime day, String content})? note,
   }) async {
     try {
       await widget.repository.saveHabits(
         habits,
         customCategories: customCategories,
+        note: note,
       );
       if (!mounted) return false;
       setState(() {
@@ -319,30 +334,43 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  bool _isActiveOn(Habit habit, DateTime day, DateTime today) {
-    final key = dayKey(day);
-    if (habit.dailyCounts.containsKey(key) || habit.hasNoteSlipOn(day)) {
-      return true;
-    }
-    final start = habit.startDate;
-    if (start != null) return !day.isBefore(DateUtils.dateOnly(start));
-    return day == today ||
-        habit.dailyCounts.keys.any((date) => date.compareTo(key) < 0) ||
-        habit.noteSlipDays.any((date) => date.compareTo(key) < 0);
-  }
-
-  ({int completed, int active}) _completionForDay(
+  bool _countsTowardCompletion(
+    Habit habit,
     DateTime day,
     DateTime today,
+    Map<String, RepeatMark> repeatMarks,
+  ) =>
+      habit.isActiveOn(day, today: today) &&
+      !repeatMarks.containsKey(dayKey(day));
+
+  Map<DateTime, DayCompletion> _completionBetween(
+    DateTime start,
+    DateTime end,
+    DateTime today,
   ) {
-    var completed = 0;
-    var active = 0;
-    for (final habit in _habits) {
-      if (!_isActiveOn(habit, day, today)) continue;
-      active++;
-      if (habit.isCompleteOn(day)) completed++;
+    final repeatMarks = {
+      for (final habit in _habits)
+        habit.id: habit.repeatMarks(start, end, today: today),
+    };
+    final days = <DateTime, DayCompletion>{};
+    for (var day = start; !day.isAfter(end); day = shiftHabitDay(day, 1)) {
+      var completed = 0;
+      var active = 0;
+      for (final habit in _habits) {
+        if (!_countsTowardCompletion(
+          habit,
+          day,
+          today,
+          repeatMarks[habit.id]!,
+        )) {
+          continue;
+        }
+        active++;
+        if (habit.isCompleteOn(day, today: today)) completed++;
+      }
+      if (active > 0) days[day] = (completed: completed, active: active);
     }
-    return (completed: completed, active: active);
+    return days;
   }
 
   bool _canTrackTimelineDay(DateTime day, DateTime today) =>
@@ -363,13 +391,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final isToday = day == today;
     final canTrack = _canTrackTimelineDay(day, today);
     final activeHabits =
-        _habits.where((habit) => _isActiveOn(habit, day, today)).toList();
+        _habits.where((habit) => habit.isActiveOn(day, today: today)).toList();
+    final eligibleHabits = activeHabits.where(
+      (habit) => _countsTowardCompletion(
+        habit,
+        day,
+        today,
+        habit.repeatMarks(day, day, today: today),
+      ),
+    );
     final completionHabits = switch (_completionFilter) {
       HabitCompletionFilter.all => showRecentDays ? _habits : activeHabits,
       HabitCompletionFilter.done =>
-        activeHabits.where((habit) => habit.isCompleteOn(day)).toList(),
+        eligibleHabits
+            .where((habit) => habit.isCompleteOn(day, today: today))
+            .toList(),
       HabitCompletionFilter.notDone =>
-        activeHabits.where((habit) => !habit.isCompleteOn(day)).toList(),
+        eligibleHabits
+            .where((habit) => !habit.isCompleteOn(day, today: today))
+            .toList(),
     };
     final assignedCategories = {
       for (final habit in _habits)
@@ -420,7 +460,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     filter: _completionFilter,
                     onFilterChanged:
                         (filter) => setState(() => _completionFilter = filter),
-                    completionForDay: (date) => _completionForDay(date, today),
+                    completionForDay:
+                        (date) =>
+                            _completionBetween(date, date, today)[date] ??
+                            (completed: 0, active: 0),
                     onSelectDay:
                         (date) => setState(() {
                           _selectedDay = date == today ? null : date;
@@ -522,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? 'No done habits today'
                               : 'No unfinished habits today'),
                       isActiveOn:
-                          (habit, date) => _isActiveOn(habit, date, today),
+                          (habit, date) => habit.isActiveOn(date, today: today),
                       onOpenHabit: _openDetails,
                       onTrackDay: _trackTimelineDay,
                       onEditDay:
@@ -603,7 +646,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 isLoading: _isLoading,
                 storageMessage:
                     _hasStorageError ? const _StorageMessage() : null,
-                isActiveOn: (habit, day) => _isActiveOn(habit, day, today),
+                isActiveOn: (habit, day) => habit.isActiveOn(day, today: today),
+                completionBetween:
+                    (start, end) => _completionBetween(start, end, today),
                 onOpenHabit: _openDetails,
               ),
             ),
@@ -727,6 +772,7 @@ class _DailyTrackingSheet extends StatefulWidget {
     required this.repository,
     required this.initialNote,
     required this.onSetSlip,
+    required this.onSave,
   });
 
   final Habit habit;
@@ -734,6 +780,7 @@ class _DailyTrackingSheet extends StatefulWidget {
   final HabitRepository repository;
   final String initialNote;
   final Future<Habit?> Function(DateTime day, bool isSlip) onSetSlip;
+  final Future<Habit?> Function(double count, String? note) onSave;
 
   @override
   State<_DailyTrackingSheet> createState() => _DailyTrackingSheetState();
@@ -747,6 +794,8 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   late double _initialCount;
   late String _note;
   bool _isEditingNote = false;
+  bool _isSaving = false;
+  bool _hasCheckInSaveError = false;
   double _dragOffset = 0;
   bool _isDragging = false;
 
@@ -835,42 +884,55 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     return updated;
   }
 
-  Future<bool> _saveNote() async {
+  Future<void> _saveNote() async {
+    if (_isSaving) return;
     if (_note.isEmpty && !canCreateHabitNoteOn(widget.today)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('New notes cannot be added for future dates.'),
         ),
       );
-      return false;
+      return;
     }
+    final note = _noteController.text.trim();
+    FocusScope.of(context).unfocus();
+    setState(() => _isSaving = true);
     try {
-      await widget.repository.saveNote(
-        _habit.id,
-        widget.today,
-        _noteController.text,
-      );
+      await widget.repository.saveNote(_habit.id, widget.today, note);
       if (mounted) {
         setState(() {
-          _note = _noteController.text.trim();
+          _note = note;
           _isEditingNote = false;
         });
       }
-      return true;
     } catch (_) {
-      if (!mounted) return false;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Your note could not be saved.')),
       );
-      return false;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   Future<void> _saveTracking() async {
-    if (_noteController.text.trim() != _note && !await _saveNote()) return;
-    if (mounted) {
-      Navigator.of(context).pop(_count);
+    if (_isSaving) return;
+    final note = _noteController.text.trim();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _hasCheckInSaveError = false;
+    });
+    final habit = await widget.onSave(_count, note == _note ? null : note);
+    if (!mounted) return;
+    if (habit == null) {
+      setState(() {
+        _isSaving = false;
+        _hasCheckInSaveError = true;
+      });
+      return;
     }
+    Navigator.of(context).pop(habit);
   }
 
   Future<void> _requestClose() => Navigator.of(context).maybePop();
@@ -908,6 +970,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     return UnsavedChangesGuard(
       color: accent,
       hasUnsavedChanges: () => _hasUnsavedChanges,
+      isSaving: () => _isSaving,
       onSave: _saveTracking,
       child: SafeArea(
         top: false,
@@ -935,9 +998,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                   GestureDetector(
                     key: const Key('tracking-drag-handle'),
                     behavior: HitTestBehavior.opaque,
-                    onVerticalDragUpdate: _updateDrag,
-                    onVerticalDragEnd: _endDrag,
-                    onVerticalDragCancel: _resetDrag,
+                    onVerticalDragUpdate: _isSaving ? null : _updateDrag,
+                    onVerticalDragEnd: _isSaving ? null : _endDrag,
+                    onVerticalDragCancel: _isSaving ? null : _resetDrag,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Center(
@@ -997,7 +1060,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       ),
                       IconButton(
                         tooltip: 'Close',
-                        onPressed: _requestClose,
+                        onPressed: _isSaving ? null : _requestClose,
                         icon: const Icon(Icons.close_rounded),
                       ),
                     ],
@@ -1037,6 +1100,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                       key: const Key('tracking-count'),
                                       controller: _countController,
                                       onChanged: _readCount,
+                                      enabled: !_isSaving,
                                       keyboardType:
                                           TextInputType.numberWithOptions(
                                             decimal:
@@ -1157,6 +1221,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     TextField(
                       key: const Key('tracking-note-input'),
                       controller: _noteController,
+                      enabled: !_isSaving,
                       autofocus: true,
                       maxLines: 3,
                       maxLength: 500,
@@ -1174,9 +1239,21 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: _saveNote,
+                        onPressed: _isSaving ? null : _saveNote,
                         icon: const Icon(Icons.save_rounded),
                         label: const Text('Save note'),
+                      ),
+                    ),
+                  ],
+                  if (_hasCheckInSaveError) ...[
+                    const SizedBox(height: 12),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Your check-in could not be saved. Please try again.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   ],
@@ -1190,7 +1267,8 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                 ? 'Editing note'
                                 : (_note.isEmpty ? 'Add note' : 'Edit note'),
                         onPressed:
-                            !_isEditingNote &&
+                            !_isSaving &&
+                                    !_isEditingNote &&
                                     (_note.isNotEmpty ||
                                         canCreateHabitNoteOn(widget.today))
                                 ? _editNote
@@ -1210,14 +1288,14 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                           height: 56,
                           child: FilledButton(
                             key: const Key('tracking-save'),
-                            onPressed: _saveTracking,
+                            onPressed: _isSaving ? null : _saveTracking,
                             style: FilledButton.styleFrom(
                               backgroundColor: accent,
                               foregroundColor: AppColors.carbon,
                               shape: const StadiumBorder(),
                             ),
                             child: Text(
-                              _saveLabel(unit),
+                              _isSaving ? 'Saving…' : _saveLabel(unit),
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
@@ -1262,7 +1340,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
         width: 58,
         height: 82,
         child: OutlinedButton(
-          onPressed: onPressed,
+          onPressed: _isSaving ? null : onPressed,
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.offWhite,
             side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.18)),
@@ -1280,7 +1358,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     VoidCallback onPressed, {
     bool selected = false,
   }) => OutlinedButton(
-    onPressed: onPressed,
+    onPressed: _isSaving ? null : onPressed,
     style: OutlinedButton.styleFrom(
       foregroundColor: selected ? AppColors.offWhite : AppColors.coolGrey,
       backgroundColor: selected ? AppColors.charcoalGrey : Colors.transparent,

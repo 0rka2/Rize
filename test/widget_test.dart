@@ -8,6 +8,7 @@ import 'package:rize/main.dart';
 import 'package:rize/presentation/add_habit_screen.dart';
 import 'package:rize/presentation/habit_heatmap.dart';
 import 'package:rize/presentation/habit_detail_screen.dart';
+import 'package:rize/presentation/habit_trend.dart';
 import 'package:rize/presentation/home_screen.dart';
 import 'package:rize/presentation/recent_habits_table.dart';
 import 'package:rize/presentation/today_timeline.dart';
@@ -31,9 +32,11 @@ class _MemoryHabitRepository extends HabitRepository {
   Future<void> saveHabits(
     List<Habit> habits, {
     List<HabitCategory>? customCategories,
+    ({String habitId, DateTime day, String content})? note,
   }) async {
     if (saveDelay != Duration.zero) await Future<void>.delayed(saveDelay);
     if (failSavingHabits) throw StateError('Unable to save habits');
+    if (note != null) await saveNote(note.habitId, note.day, note.content);
     this.habits = habits;
     if (customCategories != null) this.customCategories = customCategories;
   }
@@ -92,10 +95,13 @@ Future<void> _openHabitCategories(WidgetTester tester) async {
   await tester.scrollUntilVisible(
     row,
     250,
-    scrollable: find.descendant(
-      of: find.byType(AddHabitScreen),
-      matching: find.byType(Scrollable),
-    ).first,
+    scrollable:
+        find
+            .descendant(
+              of: find.byType(AddHabitScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
   );
   await _tapCategoryControl(tester, row);
 }
@@ -112,6 +118,40 @@ void _setCategoryTestViewport(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _scrollToHabitDetail(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target.hitTestable(),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpTrend(
+  WidgetTester tester,
+  Habit habit,
+  DateTime today,
+) async {
+  await tester.binding.setSurfaceSize(const Size(320, 840));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: SingleChildScrollView(
+              child: HabitTrend(habit: habit, today: today),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -164,6 +204,121 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('100%'), findsOneWidget);
     expect(find.text('2 of 2 habit-days complete'), findsOneWidget);
+  });
+
+  testWidgets('completion views exclude days off until progress is logged', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = shiftHabitDay(today, -1);
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            Habit(
+              id: 'read',
+              name: 'Read',
+              startDate: today,
+              dailyCounts: {dayKey(today): 1},
+            ),
+            Habit(
+              id: 'walk',
+              name: 'Walk',
+              startDate: today,
+              target: 2,
+              goalPeriod: GoalPeriod.specificDays,
+              buildRepeat: (
+                weekdays: 1 << (yesterday.weekday - 1),
+                gapDays: 5,
+                countWeeks: false,
+                countMonths: false,
+                fillWeeks: false,
+                fillMonths: false,
+                fillGaps: false,
+              ),
+            ),
+            Habit(
+              id: 'stretch',
+              name: 'Stretch',
+              startDate: yesterday,
+              goalPeriod: GoalPeriod.everyFewDays,
+              buildRepeat: (
+                weekdays: repeatWeekdays,
+                gapDays: 5,
+                countWeeks: false,
+                countMonths: false,
+                fillWeeks: false,
+                fillMonths: false,
+                fillGaps: true,
+              ),
+              dailyCounts: {dayKey(yesterday): 1},
+            ),
+          ];
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    final habitsTab = find.widgetWithText(NavigationDestination, 'Habits');
+    final overallTab = find.widgetWithText(NavigationDestination, 'Overall');
+    final date = const DefaultMaterialLocalizations().formatFullDate(today);
+    Future<void> filterBy(String label) async {
+      await tester.tap(find.byTooltip('Filter habits'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(CheckedPopupMenuItem<HabitCompletionFilter>, label),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> expectCompletion(int done, int total) async {
+      if (_timelineDate(today).evaluate().isNotEmpty) {
+        expect(_timelineProgress(tester, today), done / total);
+      }
+      await tester.tap(overallTab);
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == '$date, $done of $total habits done',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(habitsTab);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Stretch'), findsOneWidget);
+    await expectCompletion(1, 1);
+
+    await filterBy('Not done');
+    expect(find.text('Walk'), findsNothing);
+    expect(find.text('Stretch'), findsNothing);
+
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    await tester.tap(_viewMenuItem('Last 5 days'));
+    await tester.pumpAndSettle();
+    expect(find.text('Walk'), findsNothing);
+    expect(find.text('Stretch'), findsNothing);
+
+    await filterBy('All');
+    expect(find.text('Stretch'), findsOneWidget);
+    final walkToday = find.byKey(ValueKey('recent-walk-${dayKey(today)}'));
+    await tester.tap(walkToday);
+    await tester.pumpAndSettle();
+    await expectCompletion(1, 2);
+    await filterBy('Not done');
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Stretch'), findsNothing);
+
+    await tester.tap(walkToday);
+    await tester.pumpAndSettle();
+    expect(find.text('Walk'), findsNothing);
+    await expectCompletion(2, 2);
+    await filterBy('Done');
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Stretch'), findsNothing);
   });
 
   testWidgets(
@@ -625,6 +780,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byType(HabitHeatmap));
     expect(
       find.byKey(ValueKey('habit-heatmap-${dayKey(oldNoteDay)}')),
       findsNothing,
@@ -647,6 +803,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byType(HabitHeatmap));
     final insideRange = today.subtract(const Duration(days: 220));
     final outsideRange = today.subtract(const Duration(days: 400));
     expect(
@@ -662,7 +819,7 @@ void main() {
   testWidgets('detail cards update after a check-in and a repeat edit', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.binding.setSurfaceSize(const Size(390, 1280));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final today = DateUtils.dateOnly(DateTime.now());
@@ -716,8 +873,18 @@ void main() {
     expect(tester.widget<Icon>(targetIcon).color, color);
 
     final todayCell = find.byKey(ValueKey('calendar-day-${dayKey(today)}'));
+    await _scrollToHabitDetail(tester, todayCell);
     await tester.tap(todayCell);
     await tester.pumpAndSettle();
+    Future<void> scrollToProgress() async {
+      final detailScroll = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      detailScroll.position.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
+    await scrollToProgress();
     expect(find.text('1 day'), findsOneWidget);
     expect(find.text('1 / 1 day'), findsOneWidget);
     expect(cardIcon(Icons.check_rounded), findsOneWidget);
@@ -728,9 +895,257 @@ void main() {
     expect(find.text('1 / 7 days'), findsOneWidget);
     expect(targetIcon, findsOneWidget);
 
-    await tester.tap(find.byTooltip('Previous month'));
+    final previousMonth = find.byTooltip('Previous month');
+    await _scrollToHabitDetail(tester, previousMonth);
+    await tester.tap(previousMonth);
     await tester.pumpAndSettle();
+    await scrollToProgress();
     expect(find.text('1 / 7 days'), findsOneWidget);
+  });
+
+  testWidgets('habit detail shows the trend chart above History', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1050));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final olderDay = shiftHabitDay(today, -12);
+    final habit = Habit(
+      id: 'exercise',
+      name: 'Exercise',
+      trackingMode: TrackingMode.measure,
+      target: 60,
+      unit: 'minutes',
+      startDate: olderDay,
+      dailyCounts: {
+        dayKey(olderDay): 80,
+        dayKey(shiftHabitDay(today, -2)): 60,
+        dayKey(shiftHabitDay(today, -1)): 75,
+        dayKey(today): 40,
+      },
+    );
+    await tester.pumpWidget(
+      RizeApp(repository: _MemoryHabitRepository()..habits = [habit]),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exercise'));
+    await tester.pumpAndSettle();
+    final trend = find.text('Trending');
+    expect(find.text('Habit detail'), findsOneWidget);
+    expect(find.textContaining('Completed this month ·'), findsOneWidget);
+    expect(find.text('Best streak · 2 days'), findsOneWidget);
+    expect(
+      tester.getTopLeft(trend).dy,
+      lessThan(tester.getTopLeft(find.text('History')).dy),
+    );
+    expect(find.byType(ExpansionTile), findsNothing);
+    expect(find.text('1 Week'), findsOneWidget);
+    expect(find.text('75 minutes'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Not done'), findsOneWidget);
+    expect(find.text('40 minutes · Goal not reached'), findsOneWidget);
+
+    final todayKey = dayKey(today);
+    final partial = tester.getSize(find.byKey(ValueKey('trend-bar-$todayKey')));
+    final goal = tester.getSize(find.byKey(ValueKey('trend-track-$todayKey')));
+    final aboveGoal = tester.getSize(
+      find.byKey(ValueKey('trend-bar-${dayKey(shiftHabitDay(today, -1))}')),
+    );
+    expect(partial.height / goal.height, closeTo(40 / 60, 0.001));
+    expect(aboveGoal.height / goal.height, closeTo(75 / 60, 0.001));
+
+    final olderBar = find.byKey(ValueKey('trend-day-${dayKey(olderDay)}'));
+    expect(olderBar, findsNothing);
+    await tester.tap(find.text('1 Month'));
+    await tester.pumpAndSettle();
+    await tester.tap(olderBar);
+    await tester.pumpAndSettle();
+    expect(find.text('80 minutes · Completed'), findsOneWidget);
+  });
+
+  testWidgets('Trend supports dragging and stepping through daily statuses', (
+    tester,
+  ) async {
+    final today = DateTime(2025, 1, 6);
+    await _pumpTrend(
+      tester,
+      Habit(
+        id: 'walk',
+        name: 'Walk',
+        goalPeriod: GoalPeriod.specificDays,
+        startDate: DateTime(2025, 1, 3),
+        dailyCounts: {'2025-01-05': 1},
+      ),
+      today,
+    );
+    expect(find.text('No check-in'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == 'Next day',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.ensureVisible(find.byTooltip('Previous day'));
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 times · Completed'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day off'), findsOneWidget);
+
+    final last30Days = find.text('1 Month');
+    await tester.ensureVisible(last30Days);
+    await tester.tap(last30Days);
+    await tester.pumpAndSettle();
+    expect(find.text('Day off'), findsOneWidget);
+    final from = tester.getCenter(
+      find.byKey(const ValueKey('trend-day-2025-01-04')),
+    );
+    final to = tester.getCenter(
+      find.byKey(const ValueKey('trend-day-2024-12-21')),
+    );
+    await tester.dragFrom(from, to - from);
+    await tester.pumpAndSettle();
+    expect(find.text('Saturday, December 21, 2024'), findsOneWidget);
+    expect(find.text('Not started'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-track-2024-12-21')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Trend averages all eligible days in the current calendar year', (
+    tester,
+  ) async {
+    await _pumpTrend(
+      tester,
+      Habit(
+        id: 'read',
+        name: 'Read',
+        unit: 'pages',
+        target: 60,
+        startDate: DateTime(2025, 1, 3),
+        goalPeriod: GoalPeriod.specificDays,
+        dailyCounts: {
+          '2024-12-31': 80,
+          '2025-01-05': 40,
+          '2025-01-06': 80,
+          '2025-01-08': 200,
+          '2025-02-01': 200,
+        },
+      ),
+      DateTime(2025, 1, 7),
+    );
+    await tester.tap(find.text('1 Year'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2025'), findsOneWidget);
+    expect(find.text('January 2025'), findsOneWidget);
+    expect(find.text('Jan'), findsOneWidget);
+    expect(find.text('Dec'), findsOneWidget);
+    expect(find.text('30 pages average · 4 eligible days'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-month-2024-12-01')), findsNothing);
+    expect(find.byKey(const ValueKey('trend-track-2025-02-01')), findsNothing);
+    expect(find.byKey(const ValueKey('trend-bar-2025-12-01')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('trend-month-2025-12-01')),
+      findsOneWidget,
+    );
+
+    final nextMonth = find.byTooltip('Next trend month');
+    await tester.ensureVisible(nextMonth);
+    await tester.tap(nextMonth);
+    await tester.pumpAndSettle();
+    expect(find.text('February 2025'), findsOneWidget);
+    expect(find.text('Future month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Trend fills remaining quit allowance and marks slips', (
+    tester,
+  ) async {
+    final today = DateTime(2025, 1, 6);
+    await _pumpTrend(
+      tester,
+      Habit(
+        id: 'soda',
+        name: 'Soda',
+        type: HabitType.quit,
+        quitLimit: 3,
+        unit: 'cans',
+        startDate: DateTime(2024, 11, 1),
+        dailyCounts: {
+          '2024-01-31': 10,
+          '2024-12-31': 6,
+          '2025-01-02': 0,
+          '2025-01-03': 3,
+          '2025-01-05': 1,
+          '2025-01-07': 100,
+        },
+        noteSlipDays: {'2025-01-04'},
+      ),
+      today,
+    );
+    expect(find.text('Under limit · No amount logged'), findsOneWidget);
+    final limitTrack = find.byKey(const ValueKey('trend-track-2025-01-06'));
+    final limit = tester.getSize(limitTrack);
+    expect(find.text('Daily limit · 3 cans'), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('trend-bar-2025-01-06'))),
+      limit,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('trend-bar-2025-01-02'))),
+      limit,
+    );
+    final partiallyUsed = tester.getSize(
+      find.byKey(const ValueKey('trend-bar-2025-01-05')),
+    );
+    expect(partiallyUsed.height / limit.height, closeTo(2 / 3, 0.001));
+    expect(find.byKey(const ValueKey('trend-slip-2025-01-04')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-bar-2025-01-04')), findsNothing);
+    expect(find.byKey(const ValueKey('trend-bar-2025-01-03')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('trend-day-2025-01-02')));
+    await tester.pumpAndSettle();
+    expect(find.text('0 cans · Under limit'), findsOneWidget);
+
+    await tester.tap(find.text('1 Year'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 cans'), findsOneWidget);
+    expect(
+      find.text('1.83 cans average allowance left · 6 eligible days · 2 slips'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('trend-slip-2025-01-01')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Trend shows the monthly yes/no success rate', (tester) async {
+    await _pumpTrend(
+      tester,
+      Habit(
+        id: 'smoke',
+        name: 'Smoking',
+        type: HabitType.quit,
+        trackingMode: TrackingMode.yesNo,
+        startDate: DateTime(2025, 1),
+        noteSlipDays: {'2025-01-03', '2025-01-07'},
+      ),
+      DateTime(2025, 1, 6),
+    );
+    await tester.tap(find.text('1 Year'));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(
+      find.text('83.33% · 5 successful days out of 6 · 1 slip'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('trend-bar-2025-01-01')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trend-bar-2024-12-01')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('detail cards show the configured repeat schedule', (
@@ -1008,7 +1423,11 @@ void main() {
       expect(find.text('Stretch'), findsNothing);
       expect(find.text('Read'), findsNothing);
 
-      repository.habits = [run.copyWith(categories: [fitness]), stretch, read];
+      repository.habits = [
+        run.copyWith(categories: [fitness]),
+        stretch,
+        read,
+      ];
       final refresh =
           tester
               .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
@@ -1621,6 +2040,7 @@ void main() {
     await tester.tap(find.text('Quit soda'));
     await tester.pumpAndSettle();
 
+    await _scrollToHabitDetail(tester, find.byType(HabitHeatmap));
     final slip = tester.widget<Container>(
       find.byKey(ValueKey('habit-heatmap-${dayKey(slipDay)}')),
     );
@@ -1665,6 +2085,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byTooltip('Previous month'));
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
 
@@ -1731,6 +2152,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byTooltip('Previous month'));
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
 
@@ -1809,6 +2231,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byTooltip('Previous month'));
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
 
@@ -1962,11 +2385,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final dayCell = find.byKey(ValueKey('calendar-day-${dayKey(earlierDay)}'));
-    await tester.scrollUntilVisible(
-      dayCell,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToHabitDetail(tester, dayCell);
     await tester.tap(dayCell);
     await tester.pumpAndSettle();
 
@@ -2016,11 +2435,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final dayCell = find.byKey(ValueKey('calendar-day-${dayKey(earlierDay)}'));
-    await tester.scrollUntilVisible(
-      dayCell,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToHabitDetail(tester, dayCell);
     await tester.tap(dayCell);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
@@ -2151,11 +2566,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final dayCell = find.byKey(ValueKey('calendar-day-${dayKey(day)}'));
-    await tester.scrollUntilVisible(
-      dayCell,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToHabitDetail(tester, dayCell);
     await tester.longPress(dayCell);
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
@@ -2284,6 +2695,103 @@ void main() {
   });
 
   testWidgets(
+    'tracking sheet keeps count and note drafts until save succeeds',
+    (tester) async {
+      _setCategoryTestViewport(tester);
+      final today = DateUtils.dateOnly(DateTime.now());
+      final repository =
+          _MemoryHabitRepository()
+            ..habits = [
+              Habit(
+                id: 'walk',
+                name: 'Walk',
+                target: 2,
+                tapAction: TapAction.enterTotal,
+                startDate: today,
+              ),
+            ]
+            ..failSavingNotes = true
+            ..saveDelay = const Duration(seconds: 1);
+      await tester.pumpWidget(RizeApp(repository: repository));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Walk'));
+      await tester.pumpAndSettle();
+
+      final dateCell = find.byKey(ValueKey('calendar-day-${dayKey(today)}'));
+      await tester.scrollUntilVisible(
+        dateCell.hitTestable(),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(dateCell);
+      await tester.pumpAndSettle();
+      final count = find.byKey(const Key('tracking-count'));
+      final note = find.byKey(const Key('tracking-note-input'));
+      final save = find.byKey(const Key('tracking-save'));
+      await tester.enterText(count, '2');
+      await tester.tap(find.byKey(const Key('tracking-note')));
+      await tester.pumpAndSettle();
+      await tester.enterText(note, 'Walked after lunch');
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(tester.widget<TextField>(count).enabled, isFalse);
+      expect(tester.widget<TextField>(note).enabled, isFalse);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(save, findsOneWidget);
+      expect(repository.habits.single.countOn(today), 0);
+      expect(repository.notes, isEmpty);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your check-in could not be saved. Please try again.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<TextField>(count).controller!.text, '2');
+      expect(
+        tester.widget<TextField>(note).controller!.text,
+        'Walked after lunch',
+      );
+      expect(repository.habits.single.countOn(today), 0);
+      expect(repository.notes, isEmpty);
+
+      repository.failSavingNotes = false;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pump();
+      expect(save, findsOneWidget);
+      expect(repository.notes, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(save, findsNothing);
+      expect(repository.habits.single.countOn(today), 2);
+      expect(repository.notes[dayKey(today)], 'Walked after lunch');
+      expect(
+        find.descendant(of: dateCell, matching: find.text('2/2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dateCell,
+          matching: find.byIcon(Icons.notes_rounded),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_timelineProgress(tester, today), 1);
+    },
+  );
+
+  testWidgets(
     'creates, tracks, opens details, adds a note, and edits a habit',
     (tester) async {
       final repository = _MemoryHabitRepository();
@@ -2318,8 +2826,10 @@ void main() {
       await tester.tap(find.text('Drink water'));
       await tester.pumpAndSettle();
       expect(find.text('Stay hydrated'), findsOneWidget);
-      expect(find.text('Today'), findsOneWidget);
+      await _scrollToHabitDetail(tester, find.byType(HabitHeatmap));
       expect(find.text('Mo'), findsOneWidget);
+      await _scrollToHabitDetail(tester, find.byTooltip('Previous month'));
+      expect(find.text('Today'), findsOneWidget);
       expect(find.byTooltip('Previous month'), findsOneWidget);
 
       final addNote = find.byTooltip('Add note');
@@ -2413,11 +2923,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Read'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('notes-count')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToHabitDetail(tester, find.text('Today note'));
 
     expect(find.text('Notes'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('notes-count'))).data, '4');
@@ -2554,11 +3060,7 @@ void main() {
         of: dayCell,
         matching: find.byType(LinearProgressIndicator),
       );
-      await tester.scrollUntilVisible(
-        dayCell,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await _scrollToHabitDetail(tester, dayCell);
       await tester.longPress(dayCell);
       await tester.pumpAndSettle();
       expect(tester.widget<LinearProgressIndicator>(progressBar).value, 0.75);
@@ -2810,6 +3312,7 @@ void main() {
 
     await tester.tap(find.text('Limit soda'));
     await tester.pumpAndSettle();
+    await _scrollToHabitDetail(tester, find.byType(HabitHeatmap));
     expect(heatmapColor()!.a, closeTo(0.2, 0.001));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

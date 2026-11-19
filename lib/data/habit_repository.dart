@@ -313,6 +313,7 @@ class HabitRepository {
   Future<void> saveHabits(
     List<Habit> habits, {
     List<HabitCategory>? customCategories,
+    ({String habitId, DateTime day, String content})? note,
   }) async {
     final database = await _db;
     await database.transaction((transaction) async {
@@ -418,6 +419,9 @@ class HabitRepository {
           }
         }
       }
+      if (note != null) {
+        await _writeNote(transaction, note.habitId, note.day, note.content);
+      }
     });
   }
 
@@ -505,6 +509,15 @@ class HabitRepository {
 
   Future<void> saveNote(String habitId, DateTime day, String content) async {
     final database = await _db;
+    await _writeNote(database, habitId, day, content);
+  }
+
+  static Future<void> _writeNote(
+    DatabaseExecutor database,
+    String habitId,
+    DateTime day,
+    String content,
+  ) async {
     final key = dayKey(day);
     if (content.trim().isEmpty) {
       await database.delete(

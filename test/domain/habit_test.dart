@@ -396,6 +396,23 @@ void main() {
       expect(habit.copyWith(quitLimit: 0).calendarDayStreak(today), 0);
     });
 
+    test('best quit streak counts unlogged clean days and stops at slips', () {
+      final start = DateTime(2026, 11, 1);
+      final today = DateTime(2026, 11, 9);
+      final habit = Habit(
+        id: 'soda',
+        name: 'Limit soda',
+        type: HabitType.quit,
+        quitLimit: 2,
+        startDate: start,
+        noteSlipDays: {dayKey(DateTime(2026, 11, 5))},
+        dailyCounts: {dayKey(DateTime(2026, 11, 8)): 2},
+      );
+
+      expect(habit.calendarDayStreak(today), 1);
+      expect(habit.bestCalendarDayStreak(today), 4);
+    });
+
     test('a short month closes without qualifying for a 31-day goal', () {
       final habit = Habit(
         id: 'read',
@@ -497,24 +514,42 @@ void main() {
     );
 
     test('quit period progress counts slip-free dates only', () {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final monday = today.subtract(Duration(days: today.weekday - 1));
-      final slipDay =
-          today.weekday == 1 ? today : today.subtract(const Duration(days: 1));
-      final habit = const Habit(
+      final monday = DateTime(2026, 11, 16);
+      final today = shiftHabitDay(monday, 2);
+      final habit = Habit(
         id: 'soda',
         name: 'Quit soda',
         type: HabitType.quit,
         goalPeriod: GoalPeriod.weekly,
         weeklyGoalTarget: 7,
-      ).setCount(slipDay, 1);
+        startDate: monday,
+      ).setCount(shiftHabitDay(monday, 1), 1);
 
       expect(
-        habit.successfulDaysInPeriod(today, GoalPeriod.weekly),
-        today.weekday - 1,
+        habit.successfulDaysInPeriod(today, GoalPeriod.weekly, today: today),
+        2,
       );
-      expect(monday.weekday, DateTime.monday);
+    });
+
+    test('quit habits without a start date keep only recorded past days', () {
+      final today = DateTime(2026, 11, 19);
+      final recorded = shiftHabitDay(today, -3);
+      final slip = shiftHabitDay(today, -2);
+      final unlogged = shiftHabitDay(today, -1);
+      final habit = const Habit(
+        id: 'soda',
+        name: 'Quit soda',
+        type: HabitType.quit,
+      ).setCount(recorded, 0).setNoteSlip(slip, true);
+
+      expect(habit.isCompleteOn(recorded, today: today), isTrue);
+      expect(habit.isCompleteOn(slip, today: today), isFalse);
+      expect(habit.isCompleteOn(unlogged, today: today), isFalse);
+      expect(habit.isCompleteOn(today, today: today), isTrue);
+      expect(
+        habit.successfulDaysInPeriod(today, GoalPeriod.weekly, today: today),
+        2,
+      );
     });
   });
 }

@@ -9,6 +9,7 @@ import 'habit_category_picker.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'habit_trend.dart';
 import 'repeat_picker_screen.dart' show specificDaysLabel;
 
 class HabitDetailScreen extends StatefulWidget {
@@ -228,7 +229,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final updated = await widget.onTrackDay(day);
     if (!mounted) return;
     if (updated != null) setState(() => _habit = updated);
-    if (_habit.type == HabitType.quit) await _loadNotes();
+    if (updated != null || _habit.type == HabitType.quit) await _loadNotes();
   }
 
   @override
@@ -244,6 +245,17 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final heatmapStart = _heatmapStart(today);
     final streak = _habit.calendarDayStreak(today);
+    final bestStreak = _habit.bestCalendarDayStreak(today);
+    final monthlyDays = _habit.successfulDaysInPeriod(
+      today,
+      GoalPeriod.monthly,
+      today: today,
+    );
+    final monthlyLabel = switch (_habit.type) {
+      HabitType.build => 'Completed this month',
+      HabitType.quit when _habit.hasQuitLimit => 'Days under limit this month',
+      HabitType.quit => 'Slip-free days this month',
+    };
     final (goalTitle, goalLabel, goalReached) = _repeatProgress(_habit, today);
     return Scaffold(
       appBar: AppBar(
@@ -323,7 +335,23 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               goalReached: goalReached,
               color: color,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 8),
+            DefaultTextStyle.merge(
+              style: textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'Best streak · $bestStreak ${bestStreak == 1 ? 'day' : 'days'}',
+                  ),
+                  Text('$monthlyLabel · $monthlyDays'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            HabitTrend(habit: _habit, today: today),
+            const SizedBox(height: 12),
             Semantics(
               header: true,
               child: Text('History', style: sectionHeading),
