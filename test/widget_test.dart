@@ -903,10 +903,10 @@ void main() {
     expect(find.text('1 / 7 days'), findsOneWidget);
   });
 
-  testWidgets('habit detail shows the trend chart above History', (
+  testWidgets('habit detail shows the trend chart below History', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1050));
+    await tester.binding.setSurfaceSize(const Size(390, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final today = DateUtils.dateOnly(DateTime.now());
     final olderDay = shiftHabitDay(today, -12);
@@ -934,10 +934,11 @@ void main() {
     expect(find.text('Habit detail'), findsOneWidget);
     expect(find.textContaining('Completed this month ·'), findsOneWidget);
     expect(find.text('Best streak · 2 days'), findsOneWidget);
-    expect(
-      tester.getTopLeft(trend).dy,
-      lessThan(tester.getTopLeft(find.text('History')).dy),
-    );
+    expect(find.text('History').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Previous month').hitTestable(), findsOneWidget);
+    expect(trend.hitTestable(), findsNothing);
+    await _scrollToHabitDetail(tester, trend);
+    expect(trend.hitTestable(), findsOneWidget);
     expect(find.byType(ExpansionTile), findsNothing);
     expect(find.text('1 Week'), findsOneWidget);
     expect(find.text('75 minutes'), findsOneWidget);
@@ -956,8 +957,11 @@ void main() {
 
     final olderBar = find.byKey(ValueKey('trend-day-${dayKey(olderDay)}'));
     expect(olderBar, findsNothing);
-    await tester.tap(find.text('1 Month'));
+    final month = find.text('1 Month');
+    await tester.ensureVisible(month);
+    await tester.tap(month);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(olderBar);
     await tester.tap(olderBar);
     await tester.pumpAndSettle();
     expect(find.text('80 minutes · Completed'), findsOneWidget);
@@ -2295,7 +2299,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final pager = find.byType(PageView);
-    await tester.ensureVisible(pager);
+    await Scrollable.ensureVisible(tester.element(pager), alignment: 0.5);
     await tester.pumpAndSettle();
     final monthButton = find.widgetWithText(
       OutlinedButton,

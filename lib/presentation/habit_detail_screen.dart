@@ -350,8 +350,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            HabitTrend(habit: _habit, today: today),
-            const SizedBox(height: 12),
             Semantics(
               header: true,
               child: Text('History', style: sectionHeading),
@@ -383,6 +381,8 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 _editNoteForDay(day);
               },
             ),
+            const SizedBox(height: 12),
+            HabitTrend(habit: _habit, today: today),
             const SizedBox(height: 18),
             Row(
               children: [
