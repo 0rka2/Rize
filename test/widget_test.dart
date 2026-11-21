@@ -10,6 +10,7 @@ import 'package:rize/presentation/habit_heatmap.dart';
 import 'package:rize/presentation/habit_detail_screen.dart';
 import 'package:rize/presentation/habit_trend.dart';
 import 'package:rize/presentation/home_screen.dart';
+import 'package:rize/presentation/overall_screen.dart';
 import 'package:rize/presentation/recent_habits_table.dart';
 import 'package:rize/presentation/today_timeline.dart';
 import 'package:rize/theme/app_colors.dart';
@@ -113,6 +114,45 @@ Future<void> _tapCategoryControl(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Finder _habitEditorScroll() =>
+    find
+        .descendant(
+          of: find.byType(AddHabitScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+Future<void> _openDeleteHabitDialog(WidgetTester tester) async {
+  final button = find.text('Delete habit');
+  await tester.scrollUntilVisible(
+    button,
+    250,
+    scrollable: _habitEditorScroll(),
+  );
+  final gesture = await tester.startGesture(tester.getCenter(button));
+  await tester.pump(const Duration(milliseconds: 2999));
+  expect(find.byType(AlertDialog), findsNothing);
+  await tester.pump(const Duration(milliseconds: 1));
+  await gesture.up();
+  await tester.pumpAndSettle();
+}
+
+Future<void> _confirmDeleteHabit(WidgetTester tester) => _tapCategoryControl(
+  tester,
+  find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.widgetWithText(FilledButton, 'Delete permanently'),
+  ),
+);
+
+Finder _overallCompletion(DateTime day, String completion) {
+  final date = const DefaultMaterialLocalizations().formatFullDate(day);
+  return find.byWidgetPredicate(
+    (widget) =>
+        widget is Semantics && widget.properties.label == '$date, $completion',
+  );
+}
+
 void _setCategoryTestViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(420, 850);
   tester.view.devicePixelRatio = 1;
@@ -155,6 +195,189 @@ Future<void> _pumpTrend(
 }
 
 void main() {
+  testWidgets('existing archived habits stay hidden and count in past totals', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = shiftHabitDay(today, -1);
+    final habit = Habit(
+      id: 'read',
+      name: 'Read',
+      startDate: yesterday,
+      archivedOn: today,
+      dailyCounts: {dayKey(yesterday): 1, dayKey(today): 1},
+      categories: [presetHabitCategories.first],
+    );
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [habit, Habit(id: 'walk', name: 'Walk', startDate: today)]
+          ..notes[dayKey(yesterday)] = 'Read a chapter';
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Read'), findsNothing);
+    expect(find.text(presetHabitCategories.first.name), findsNothing);
+
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    await _tapCategoryControl(tester, _viewMenuItem('Last 5 days'));
+    expect(find.text('Read'), findsNothing);
+    await _tapCategoryControl(
+      tester,
+      find.byKey(ValueKey('recent-walk-${dayKey(today)}')),
+    );
+    expect(repository.habits.first.archivedOn, today);
+    expect(repository.habits.first.dailyCounts, habit.dailyCounts);
+    expect(repository.habits.first.categories, habit.categories);
+    expect(await repository.loadNotes('read'), {
+      dayKey(yesterday): 'Read a chapter',
+    });
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    expect(find.text('Read'), findsNothing);
+    await _tapCategoryControl(
+      tester,
+      find.widgetWithText(NavigationDestination, 'Overall'),
+    );
+    expect(_overallCompletion(today, '1 of 1 habits done'), findsOneWidget);
+    if (yesterday.month != today.month) {
+      await _tapCategoryControl(tester, find.byTooltip('Previous month'));
+    }
+    expect(_overallCompletion(yesterday, '1 of 1 habits done'), findsOneWidget);
+  });
+
+  testWidgets('deleting a habit can be retried without losing the edit draft', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = shiftHabitDay(today, -1);
+    final category = presetHabitCategories.first;
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            Habit(
+              id: 'read',
+              name: 'Read',
+              startDate: yesterday,
+              dailyCounts: {dayKey(yesterday): 1, dayKey(today): 1},
+              categories: [category],
+            ),
+            Habit(
+              id: 'walk',
+              name: 'Walk',
+              startDate: today,
+              dailyCounts: {dayKey(today): 1},
+              categories: [category],
+            ),
+          ];
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    await _tapCategoryControl(tester, find.byTooltip('Add habit'));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(AddHabitScreen),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -1400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Archive habit'), findsNothing);
+    expect(find.text('Delete habit'), findsNothing);
+    await _tapCategoryControl(tester, find.byTooltip('Close'));
+
+    final overallTab = find.widgetWithText(NavigationDestination, 'Overall');
+    await _tapCategoryControl(tester, overallTab);
+    final read = find.text('Read');
+    await tester.scrollUntilVisible(
+      read,
+      250,
+      scrollable: find.descendant(
+        of: find.byType(OverallScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await _tapCategoryControl(tester, read);
+    await _tapCategoryControl(tester, find.byTooltip('Edit habit'));
+    final name = find.byKey(const Key('habit-name'));
+    await tester.enterText(name, 'Draft name');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    final deleteButton = find.text('Delete habit');
+    await tester.scrollUntilVisible(
+      deleteButton,
+      250,
+      scrollable: _habitEditorScroll(),
+    );
+    await tester.tap(deleteButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    final progress = find.byType(LinearProgressIndicator);
+    final shortHold = await tester.startGesture(tester.getCenter(deleteButton));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<LinearProgressIndicator>(progress).value,
+      closeTo(1 / 3, 0.01),
+    );
+    await shortHold.up();
+    await tester.pump();
+    expect(tester.widget<LinearProgressIndicator>(progress).value, 0);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await _openDeleteHabitDialog(tester);
+    expect(find.textContaining('permanently deletes'), findsOneWidget);
+    expect(
+      find.textContaining('unsaved changes will be discarded'),
+      findsOneWidget,
+    );
+    await _tapCategoryControl(tester, find.text('Cancel'));
+    expect(find.text('Edit Habit'), findsOneWidget);
+    expect(find.text('Archive habit'), findsNothing);
+    expect(repository.habits.length, 2);
+
+    repository.failSavingHabits = true;
+    await _openDeleteHabitDialog(tester);
+    await _confirmDeleteHabit(tester);
+    expect(find.text('Could not delete the habit. Try again.'), findsOneWidget);
+    expect(repository.habits.length, 2);
+    await tester.scrollUntilVisible(
+      name,
+      -250,
+      scrollable: _habitEditorScroll(),
+    );
+    expect(tester.widget<TextField>(name).controller!.text, 'Draft name');
+
+    repository.failSavingHabits = false;
+    await _openDeleteHabitDialog(tester);
+    await _confirmDeleteHabit(tester);
+    expect(find.byType(AddHabitScreen), findsNothing);
+    expect(find.byType(HabitDetailScreen), findsNothing);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    expect(find.text('Read'), findsNothing);
+    expect(repository.habits.single.name, 'Walk');
+    expect(repository.habits.single.categories, [category]);
+    expect(_overallCompletion(today, '1 of 1 habits done'), findsOneWidget);
+    if (yesterday.month != today.month) {
+      await _tapCategoryControl(tester, find.byTooltip('Previous month'));
+    }
+    expect(_overallCompletion(yesterday, '1 of 1 habits done'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    expect(find.text('Read'), findsNothing);
+    expect(find.text('Walk'), findsOneWidget);
+  });
+
   testWidgets('Overall combines live check-ins and keeps each tab in place', (
     tester,
   ) async {
@@ -836,12 +1059,13 @@ void main() {
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
-          onEdit:
-              () async =>
-                  habit = habit.copyWith(
-                    goalPeriod: GoalPeriod.monthly,
-                    monthlyGoalTarget: 7,
-                  ),
+          onEdit: () async {
+            habit = habit.copyWith(
+              goalPeriod: GoalPeriod.monthly,
+              monthlyGoalTarget: 7,
+            );
+            return (updated: habit, removed: false);
+          },
           onTrackDay: (day) async => habit = habit.setCount(day, 1),
         ),
       ),
@@ -2182,10 +2406,11 @@ void main() {
       find.bySemanticsLabel(RegExp('12500 of 5.5 km.*Daily goal reached')),
       findsOneWidget,
     );
-    expect(bar(emptyDay), findsNothing);
+    expect(inCell(emptyDay, find.text('0/5.5')), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(bar(emptyDay)).value, 0);
     expect(bar(adjacentDay), findsNothing);
-    expect(bar(freeDay), findsNothing);
-    expect(inCell(freeDay, find.byType(Text)), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(bar(freeDay)).value, 0);
+    expect(inCell(freeDay, find.text('0/5.5')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Free day')), findsNothing);
 
     final lastDay = shiftHabitDay(month, 42 - month.weekday);
@@ -2561,7 +2786,13 @@ void main() {
     final day = DateTime(today.year, today.month, today.day - 1);
     final repository =
         _MemoryHabitRepository()
-          ..habits = [const Habit(id: 'read', name: 'Read')];
+          ..habits = [
+            const Habit(
+              id: 'read',
+              name: 'Read',
+              trackingMode: TrackingMode.yesNo,
+            ),
+          ];
     await tester.pumpWidget(
       MaterialApp(home: HomeScreen(repository: repository)),
     );
@@ -2592,6 +2823,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.notes[dayKey(day)], 'Note for yesterday');
   });
+
+  for (final mode in [TrackingMode.count, TrackingMode.measure]) {
+    testWidgets('calendar long press edits the selected ${mode.name}', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(450, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final today = DateUtils.dateOnly(DateTime.now());
+      final day = shiftHabitDay(today, -1);
+      final repository =
+          _MemoryHabitRepository()
+            ..habits = [
+              Habit(id: 'read', name: 'Read', trackingMode: mode, target: 5),
+            ];
+      await tester.pumpWidget(
+        MaterialApp(home: HomeScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Read'));
+      await tester.pumpAndSettle();
+      await _scrollToHabitDetail(tester, find.byTooltip('Previous month'));
+      if (day.month != today.month) {
+        await tester.tap(find.byTooltip('Previous month'));
+        await tester.pumpAndSettle();
+      }
+
+      final dayCell = find.byKey(ValueKey('calendar-day-${dayKey(day)}'));
+      await _scrollToHabitDetail(tester, dayCell);
+      await tester.longPress(dayCell);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('tracking-count'));
+      expect(tester.widget<TextField>(input).controller!.text, '0');
+      expect(repository.habits.single.dailyCounts, isEmpty);
+
+      await tester.enterText(input, '3');
+      await tester.tap(find.byKey(const Key('tracking-save')));
+      await tester.pumpAndSettle();
+      expect(repository.habits.single.dailyCounts, {dayKey(day): 3});
+      expect(
+        find.descendant(of: dayCell, matching: find.text('3/5')),
+        findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('tracking handle follows a downward drag and dismisses', (
     tester,
@@ -3064,8 +3339,9 @@ void main() {
         of: dayCell,
         matching: find.byType(LinearProgressIndicator),
       );
-      await _scrollToHabitDetail(tester, dayCell);
-      await tester.longPress(dayCell);
+      final addNote = find.byTooltip('Add note');
+      await _scrollToHabitDetail(tester, addNote);
+      await tester.tap(addNote);
       await tester.pumpAndSettle();
       expect(tester.widget<LinearProgressIndicator>(progressBar).value, 0.75);
       final slipSwitch = find.byType(SwitchListTile);

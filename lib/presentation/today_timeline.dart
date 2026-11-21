@@ -220,7 +220,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
               child: Text(filter.label),
             ),
         ],
-    child: Ink(
+    child: Container(
       height: 44,
       decoration: ShapeDecoration(
         color: AppColors.burntOrange.withValues(alpha: 0.16),

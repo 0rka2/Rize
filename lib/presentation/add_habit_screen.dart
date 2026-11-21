@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -15,12 +16,14 @@ class AddHabitScreen extends StatefulWidget {
     this.habit,
     required this.loadCustomCategories,
     required this.onSave,
+    this.onDelete,
     super.key,
   });
 
   final Habit? habit;
   final Future<List<HabitCategory>> Function() loadCustomCategories;
   final Future<bool> Function(HabitSettings, List<HabitCategory>?) onSave;
+  final Future<bool> Function()? onDelete;
 
   @override
   State<AddHabitScreen> createState() => _AddHabitScreenState();
@@ -28,6 +31,7 @@ class AddHabitScreen extends StatefulWidget {
 
 class _AddHabitScreenState extends State<AddHabitScreen> {
   static const _maximumDailyAmount = 999999;
+  static const _deleteBackground = Color(0xFFB42318);
 
   static const _colors = <Color>[
     Color(0xFFFF6B70),
@@ -73,7 +77,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   List<HabitCategory>? _customCategories;
   bool _loadingCategories = false;
   bool _saving = false;
-  bool _saveFailed = false;
+  String? _saveError;
 
   List<Object> get _values => [
     _nameController.text,
@@ -180,7 +184,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
 
     setState(() {
       _saving = true;
-      _saveFailed = false;
+      _saveError = null;
     });
     final saved = await widget.onSave(
       HabitSettings(
@@ -215,7 +219,62 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     }
     setState(() {
       _saving = false;
-      _saveFailed = true;
+      _saveError = 'Could not save the habit. Try again.';
+    });
+  }
+
+  Future<void> _deleteHabit() async {
+    final habit = widget.habit;
+    final delete = widget.onDelete;
+    if (_saving ||
+        habit == null ||
+        delete == null ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    final discardNotice =
+        _hasUnsavedChanges ? '\n\nYour unsaved changes will be discarded.' : '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text('Delete ${habit.name}?'),
+            content: Text(
+              'This permanently deletes the habit, its check-ins, notes, and slips.'
+              '$discardNotice',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _deleteBackground,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Delete permanently'),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    final deleted = await delete();
+    if (!mounted) return;
+    if (deleted) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _saveError = 'Could not delete the habit. Try again.';
     });
   }
 
@@ -545,16 +604,20 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             ),
                     onTap: _loadingCategories ? null : _chooseCategories,
                   ),
+                  if (widget.habit != null && widget.onDelete != null) ...[
+                    const SizedBox(height: 16),
+                    _HoldToDeleteButton(onHold: _saving ? null : _deleteHabit),
+                  ],
                 ],
               ),
             ),
-            if (_saveFailed)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 22),
+            if (_saveError case final error?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
                 child: Text(
-                  'Could not save the habit. Try again.',
+                  error,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.burntOrange),
+                  style: const TextStyle(color: AppColors.burntOrange),
                 ),
               ),
             Padding(
@@ -772,6 +835,133 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   TextStyle? _hintStyle(BuildContext context) => Theme.of(
     context,
   ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey);
+}
+
+class _HoldToDeleteButton extends StatefulWidget {
+  const _HoldToDeleteButton({required this.onHold});
+
+  final VoidCallback? onHold;
+
+  @override
+  State<_HoldToDeleteButton> createState() => _HoldToDeleteButtonState();
+}
+
+class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
+    with SingleTickerProviderStateMixin {
+  static const _holdDuration = Duration(seconds: 3);
+  static const _foreground = Color(0xFFFF8A8A);
+  late final _progress = AnimationController(
+    vsync: this,
+    duration: _holdDuration,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _finishHold() {
+    if (!mounted) return;
+    _progress.reset();
+    widget.onHold?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onHold != null;
+    final color = enabled ? _foreground : AppColors.coolGrey;
+    return Semantics(
+      excludeSemantics: true,
+      button: true,
+      enabled: enabled,
+      label: 'Delete habit',
+      hint: 'Hold for 3 seconds',
+      onLongPress:
+          enabled
+              ? () => _progress.forward(from: 0).then((_) => _finishHold())
+              : null,
+      child: Column(
+        children: [
+          RawGestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            gestures: {
+              if (enabled)
+                LongPressGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      LongPressGestureRecognizer
+                    >(
+                      () => LongPressGestureRecognizer(duration: _holdDuration),
+                      (recognizer) {
+                        recognizer.onLongPressDown =
+                            (_) => _progress.forward(from: 0);
+                        recognizer.onLongPressCancel = _progress.reset;
+                        recognizer.onLongPress = _finishHold;
+                      },
+                    ),
+            },
+            child: Material(
+              color: Colors.transparent,
+              shape: StadiumBorder(side: BorderSide(color: color)),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _progress,
+                      builder:
+                          (context, _) => LinearProgressIndicator(
+                            value: enabled ? _progress.value : 0,
+                            backgroundColor: Colors.transparent,
+                            color: _foreground.withValues(alpha: 0.24),
+                            borderRadius: BorderRadius.zero,
+                            trackGap: 0,
+                            stopIndicatorRadius: 0,
+                          ),
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.delete_outline, size: 18, color: color),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Delete habit',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(
+                                context,
+                              ).textTheme.labelLarge?.copyWith(color: color),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Hold for 3 seconds',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 const _quitGoalPeriods = [

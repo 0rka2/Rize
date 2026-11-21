@@ -88,6 +88,7 @@ class Habit {
     this.monthlyGoalTarget = 1,
     this.buildRepeat = defaultBuildRepeat,
     this.startDate,
+    this.archivedOn,
     this.dailyCounts = const {},
     this.noteSlipDays = const {},
     this.categories = const [],
@@ -109,6 +110,7 @@ class Habit {
   final int monthlyGoalTarget;
   final BuildRepeatOptions buildRepeat;
   final DateTime? startDate;
+  final DateTime? archivedOn;
   final Map<String, num> dailyCounts;
   final Set<String> noteSlipDays;
   final List<HabitCategory> categories;
@@ -117,6 +119,10 @@ class Habit {
 
   bool isActiveOn(DateTime day, {required DateTime today}) {
     final key = dayKey(day);
+    final archiveDate = archivedOn;
+    if (archiveDate != null && key.compareTo(dayKey(archiveDate)) >= 0) {
+      return false;
+    }
     if (dailyCounts.containsKey(key) || hasNoteSlipOn(day)) return true;
     final start = startDate;
     if (start != null) return !day.isBefore(shiftHabitDay(start, 0));
@@ -538,6 +544,7 @@ class Habit {
     monthlyGoalTarget: monthlyGoalTarget ?? this.monthlyGoalTarget,
     buildRepeat: buildRepeat ?? this.buildRepeat,
     startDate: startDate ?? this.startDate,
+    archivedOn: archivedOn,
     dailyCounts: dailyCounts ?? this.dailyCounts,
     noteSlipDays: noteSlipDays ?? this.noteSlipDays,
     categories: categories ?? this.categories,

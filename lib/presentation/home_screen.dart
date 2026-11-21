@@ -58,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadHabits();
   }
 
-  Future<void> _loadHabits() async {
+  Future<void> _loadHabits() => _queueHabitWrite(() async {
     try {
       final habits = await widget.repository.loadHabits();
       if (!mounted) return;
@@ -74,15 +74,15 @@ class _HomeScreenState extends State<HomeScreen> {
         _hasStorageError = true;
       });
     }
-  }
+  });
 
   Future<void> _openAddHabit() async {
     await _openHabitEditor();
   }
 
-  Future<Habit?> _openHabitEditor({Habit? habit}) async {
+  Future<HabitEditResult?> _openHabitEditor({Habit? habit}) async {
     Habit? savedHabit;
-    await Navigator.of(context).push<void>(
+    final deleted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder:
             (_) => AddHabitScreen(
@@ -96,11 +96,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
                 return savedHabit != null;
               },
+              onDelete: habit == null ? null : () => _deleteHabit(habit.id),
             ),
       ),
     );
-    return savedHabit;
+    if (deleted == true) return (updated: null, removed: true);
+    return savedHabit == null ? null : (updated: savedHabit, removed: false);
   }
+
+  Future<bool> _deleteHabit(String id) => _queueHabitWrite(() async {
+    if (!mounted) return false;
+    return _saveHabits(_habits.where((habit) => habit.id != id).toList());
+  });
 
   Future<Habit?> _saveHabitSettings(
     Habit? habit,
@@ -155,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     _habits.firstWhere((item) => item.id == habit.id),
                     day,
                   ),
+              onEditTrackingDay: (day) => _openTrackingEditor(habit.id, day),
               onSetStartDate:
                   (day) => _queueHabitWrite(() async {
                     if (!mounted) return null;
@@ -326,9 +334,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _habits = habits;
     if (_selectedCategoryId != null &&
         !habits.any(
-          (habit) => habit.categories.any(
-            (category) => category.id == _selectedCategoryId,
-          ),
+          (habit) =>
+              habit.archivedOn == null &&
+              habit.categories.any(
+                (category) => category.id == _selectedCategoryId,
+              ),
         )) {
       _selectedCategoryId = null;
     }
@@ -390,8 +400,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final day = showRecentDays ? today : _selectedDay ?? today;
     final isToday = day == today;
     final canTrack = _canTrackTimelineDay(day, today);
+    final unarchivedHabits =
+        _habits.where((habit) => habit.archivedOn == null).toList();
     final activeHabits =
-        _habits.where((habit) => habit.isActiveOn(day, today: today)).toList();
+        unarchivedHabits
+            .where((habit) => habit.isActiveOn(day, today: today))
+            .toList();
     final eligibleHabits = activeHabits.where(
       (habit) => _countsTowardCompletion(
         habit,
@@ -401,7 +415,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     final completionHabits = switch (_completionFilter) {
-      HabitCompletionFilter.all => showRecentDays ? _habits : activeHabits,
+      HabitCompletionFilter.all =>
+        showRecentDays ? unarchivedHabits : activeHabits,
       HabitCompletionFilter.done =>
         eligibleHabits
             .where((habit) => habit.isCompleteOn(day, today: today))
@@ -412,7 +427,7 @@ class _HomeScreenState extends State<HomeScreen> {
             .toList(),
     };
     final assignedCategories = {
-      for (final habit in _habits)
+      for (final habit in unarchivedHabits)
         for (final category in habit.categories) category.id: category,
     };
     final categories =
@@ -434,10 +449,11 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedCategory == null
             ? null
             : 'No matching habits in ${selectedCategory.name}';
-    final showHabitMenus = !_isLoading && _habits.isNotEmpty;
+    final showHabitMenus = !_isLoading && unarchivedHabits.isNotEmpty;
 
     return _buildTabs(
       today: today,
+      unarchivedHabits: unarchivedHabits,
       habits: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadHabits,
@@ -552,7 +568,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   hasScrollBody: false,
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (showRecentDays && _habits.isNotEmpty)
+              else if (showRecentDays && unarchivedHabits.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                   sliver: SliverToBoxAdapter(
@@ -577,7 +593,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child:
-                      isToday && _habits.isEmpty
+                      isToday && unarchivedHabits.isEmpty
                           ? _EmptyState(onAddHabit: _openAddHabit)
                           : const Center(child: Text('No habits on this date')),
                 )
@@ -631,7 +647,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTabs({required Widget habits, required DateTime today}) {
+  Widget _buildTabs({
+    required Widget habits,
+    required DateTime today,
+    required List<Habit> unarchivedHabits,
+  }) {
     return Scaffold(
       body: IndexedStack(
         index: _selectedTab,
@@ -641,7 +661,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: RefreshIndicator(
               onRefresh: _loadHabits,
               child: OverallScreen(
-                habits: _habits,
+                habits: unarchivedHabits,
                 today: today,
                 isLoading: _isLoading,
                 storageMessage:
@@ -736,7 +756,7 @@ class _HabitMenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Ink(
+    return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(

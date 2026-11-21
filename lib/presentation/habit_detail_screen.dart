@@ -12,12 +12,15 @@ import 'habit_note_editor.dart';
 import 'habit_trend.dart';
 import 'repeat_picker_screen.dart' show specificDaysLabel;
 
+typedef HabitEditResult = ({Habit? updated, bool removed});
+
 class HabitDetailScreen extends StatefulWidget {
   const HabitDetailScreen({
     required this.habit,
     required this.repository,
     required this.onEdit,
     required this.onTrackDay,
+    this.onEditTrackingDay,
     this.onSetSlipDay,
     this.onSetStartDate,
     super.key,
@@ -25,8 +28,9 @@ class HabitDetailScreen extends StatefulWidget {
 
   final Habit habit;
   final HabitRepository repository;
-  final Future<Habit?> Function() onEdit;
+  final Future<HabitEditResult?> Function() onEdit;
   final Future<Habit?> Function(DateTime day) onTrackDay;
+  final Future<Habit?> Function(DateTime day)? onEditTrackingDay;
   final Future<Habit?> Function(DateTime day, bool isSlip)? onSetSlipDay;
   final Future<Habit?> Function(DateTime day)? onSetStartDate;
 
@@ -71,8 +75,13 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   }
 
   Future<void> _editHabit() async {
-    final updated = await widget.onEdit();
-    if (updated != null && mounted) setState(() => _habit = updated);
+    final result = await widget.onEdit();
+    if (!mounted || result == null) return;
+    if (result.removed) {
+      Navigator.of(context).pop();
+    } else if (result.updated case final updated?) {
+      setState(() => _habit = updated);
+    }
   }
 
   Future<void> _addNote() =>
@@ -226,7 +235,23 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       return;
     }
 
-    final updated = await widget.onTrackDay(day);
+    await _trackCalendarDay(day, widget.onTrackDay);
+  }
+
+  Future<void> _handleCalendarDayLongPress(DateTime day) async {
+    _selectDay(day);
+    if (_habit.trackingMode == TrackingMode.yesNo) {
+      await _editNoteForDay(day);
+    } else if (widget.onEditTrackingDay case final editTrackingDay?) {
+      await _trackCalendarDay(day, editTrackingDay);
+    }
+  }
+
+  Future<void> _trackCalendarDay(
+    DateTime day,
+    Future<Habit?> Function(DateTime day) track,
+  ) async {
+    final updated = await track(day);
     if (!mounted) return;
     if (updated != null) setState(() => _habit = updated);
     if (updated != null || _habit.type == HabitType.quit) await _loadNotes();
@@ -376,10 +401,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               onNextMonth: () => _changeMonth(1),
               onSelectDay: _selectDay,
               onTrackDay: _handleCalendarDayTap,
-              onEditNoteForDay: (day) {
-                _selectDay(day);
-                _editNoteForDay(day);
-              },
+              onEditDay:
+                  _habit.trackingMode == TrackingMode.yesNo ||
+                          widget.onEditTrackingDay != null
+                      ? _handleCalendarDayLongPress
+                      : null,
             ),
             const SizedBox(height: 12),
             HabitTrend(habit: _habit, today: today),
@@ -863,7 +889,7 @@ class _CalendarCard extends StatefulWidget {
     required this.onNextMonth,
     required this.onSelectDay,
     required this.onTrackDay,
-    required this.onEditNoteForDay,
+    required this.onEditDay,
   });
 
   final Habit habit;
@@ -876,7 +902,7 @@ class _CalendarCard extends StatefulWidget {
   final VoidCallback onNextMonth;
   final ValueChanged<DateTime> onSelectDay;
   final ValueChanged<DateTime> onTrackDay;
-  final ValueChanged<DateTime> onEditNoteForDay;
+  final ValueChanged<DateTime>? onEditDay;
 
   @override
   State<_CalendarCard> createState() => _CalendarCardState();
@@ -1047,13 +1073,14 @@ class _CalendarCardState extends State<_CalendarCard> {
         final day = shiftHabitDay(gridStart, index);
         final key = dayKey(day);
         final hasNote = widget.noteDays.contains(key);
+        final editDay = widget.onEditDay;
+        final canEdit =
+            !day.isAfter(today) ||
+            (hasNote && widget.habit.trackingMode == TrackingMode.yesNo);
         return InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => widget.onTrackDay(day),
-          onLongPress:
-              hasNote || canCreateHabitNoteOn(day)
-                  ? () => widget.onEditNoteForDay(day)
-                  : null,
+          onLongPress: canEdit && editDay != null ? () => editDay(day) : null,
           child: _CalendarDayCell(
             day: day,
             habit: widget.habit,
@@ -1117,8 +1144,7 @@ class _CalendarDayCell extends StatelessWidget {
         isQuit
             ? habit.hasQuitLimit
             : habit.trackingMode != TrackingMode.yesNo && threshold > 0;
-    final showRatio =
-        showDetails && numeric && (amount > 0 || complete || slip);
+    final showRatio = showDetails && numeric;
     final showNote = showDetails && hasNote;
     final showCovered = showDetails && coveredByRepeat;
 
@@ -1129,7 +1155,7 @@ class _CalendarDayCell extends StatelessWidget {
       (true, _, true) => numeric ? 'Daily limit reached' : 'Slip recorded',
       (true, true, _) => numeric ? 'Below daily limit' : 'Slip-free',
       (false, true, _) => numeric ? 'Daily goal reached' : 'Completed',
-      (false, false, _) when showRatio => 'In progress',
+      (false, false, _) when showRatio && amount > 0 => 'In progress',
       _ => showCovered ? 'Covered by Repeat' : null,
     };
     final unit = habit.unit.trim();
@@ -1209,6 +1235,15 @@ class _CalendarDayCell extends StatelessWidget {
                         Icons.close_rounded,
                         size: _barRowHeight,
                         color: warning,
+                      ),
+                    ] else if (showCovered && amount == 0) ...[
+                      const SizedBox(width: 2),
+                      Expanded(
+                        child: _label(
+                          'Covered',
+                          _detailSize,
+                          AppColors.coolGrey,
+                        ),
                       ),
                     ],
                   ],

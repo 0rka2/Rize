@@ -8,7 +8,7 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 9;
+  static const _databaseVersion = 10;
   static const _createNoteSlips = '''
     CREATE TABLE note_slips (
       habit_id TEXT NOT NULL,
@@ -59,6 +59,7 @@ class HabitRepository {
             weekly_goal_target INTEGER NOT NULL DEFAULT 1,
             monthly_goal_target INTEGER NOT NULL DEFAULT 1,
             start_date TEXT,
+            archived_on TEXT,
             ${repeatColumns.join(', ')},
             quit_limit REAL NOT NULL DEFAULT 0
           )
@@ -181,6 +182,11 @@ class HabitRepository {
         if (oldVersion < 9) {
           await _createCategories(database);
         }
+        if (oldVersion < 10) {
+          await database.execute(
+            'ALTER TABLE habits ADD COLUMN archived_on TEXT',
+          );
+        }
       },
     );
   }
@@ -302,6 +308,10 @@ class HabitRepository {
                 row['start_date'] == null
                     ? null
                     : DateTime.parse(row['start_date'] as String),
+            archivedOn:
+                row['archived_on'] == null
+                    ? null
+                    : DateTime.parse(row['archived_on'] as String),
             dailyCounts: countsByHabit[row['id']] ?? const <String, double>{},
             noteSlipDays: slipsByHabit[row['id']] ?? const {},
             categories: List.unmodifiable(categoriesByHabit[row['id']] ?? []),
@@ -556,5 +566,6 @@ class HabitRepository {
     'repeat_fill_months': habit.buildRepeat.fillMonths ? 1 : 0,
     'repeat_fill_gaps': habit.buildRepeat.fillGaps ? 1 : 0,
     'start_date': habit.startDate == null ? null : dayKey(habit.startDate!),
+    'archived_on': habit.archivedOn == null ? null : dayKey(habit.archivedOn!),
   };
 }
