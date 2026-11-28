@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../data/habit_repository.dart';
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 import 'habit_category_picker.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
@@ -259,6 +258,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final color = Color(_habit.colorValue);
     final textTheme = Theme.of(context).textTheme;
     final sectionHeading = textTheme.titleLarge?.copyWith(
@@ -325,7 +325,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                         Text(
                           _habit.description,
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.coolGrey,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -362,7 +362,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             ),
             const SizedBox(height: 8),
             DefaultTextStyle.merge(
-              style: textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
               child: Wrap(
                 spacing: 16,
                 runSpacing: 4,
@@ -423,7 +425,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     '${_notes.length}',
                     key: const Key('notes-count'),
                     style: textTheme.titleMedium?.copyWith(
-                      color: AppColors.coolGrey,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -440,10 +442,10 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             Container(
               padding: const EdgeInsets.all(17),
               decoration: BoxDecoration(
-                color: AppColors.charcoalGrey,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: AppColors.coolGrey.withValues(alpha: 0.16),
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.16),
                 ),
               ),
               child: Column(
@@ -465,9 +467,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             ),
             if (_noteError) ...[
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Your note could not be saved or loaded. Please try again.',
-                style: TextStyle(color: AppColors.burntOrange),
+                style: TextStyle(color: colors.primary),
               ),
             ],
           ],
@@ -484,8 +486,9 @@ class _EmptyNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final accentBackground = AppColors.burntOrange.withValues(alpha: 0.14);
+    final accentBackground = colors.primary.withValues(alpha: 0.14);
 
     return Row(
       children: [
@@ -496,10 +499,7 @@ class _EmptyNotes extends StatelessWidget {
             color: accentBackground,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Icon(
-            Icons.edit_note_rounded,
-            color: AppColors.burntOrange,
-          ),
+          child: Icon(Icons.edit_note_rounded, color: colors.primary),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -516,7 +516,7 @@ class _EmptyNotes extends StatelessWidget {
               Text(
                 'What went well? What got in the way?',
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.coolGrey,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -528,7 +528,7 @@ class _EmptyNotes extends StatelessWidget {
           onPressed: onAdd,
           style: IconButton.styleFrom(
             backgroundColor: accentBackground,
-            foregroundColor: AppColors.burntOrange,
+            foregroundColor: colors.primary,
           ),
           icon: const Icon(Icons.add_rounded),
         ),
@@ -644,9 +644,9 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
           const Text('Notes'),
           Text(
             _habit.name,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -666,11 +666,13 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                 children: [
                   if (_loadError)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
                         'Notes could not be loaded. Showing the last available notes.',
-                        style: TextStyle(color: AppColors.burntOrange),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
                     ),
                   if (_notes.isEmpty)
@@ -679,8 +681,12 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                       child: Center(
                         child: Text(
                           'No notes yet. Tap + to add one.',
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: AppColors.coolGrey),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyLarge?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     )
@@ -718,16 +724,24 @@ class _FullNoteCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.fromLTRB(16, 12, 10, 14),
         decoration: BoxDecoration(
-          color: AppColors.charcoalGrey,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+          border: Border.all(
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.circle, size: 8, color: AppColors.coolGrey),
+                Icon(
+                  Icons.circle,
+                  size: 8,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -777,10 +791,12 @@ class _NotePreviewCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.carbon,
+            color: Theme.of(context).scaffoldBackgroundColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: AppColors.coolGrey.withValues(alpha: 0.14),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.14),
             ),
           ),
           child: Column(
@@ -789,7 +805,7 @@ class _NotePreviewCard extends StatelessWidget {
               Text(
                 label,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.coolGrey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -862,9 +878,13 @@ class _HeatmapCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
     decoration: BoxDecoration(
-      color: AppColors.charcoalGrey,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+      border: Border.all(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+      ),
     ),
     child: HabitHeatmap(
       habit: habit,
@@ -941,14 +961,17 @@ class _CalendarCardState extends State<_CalendarCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final localToday = DateUtils.dateOnly(DateTime.now());
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
-        color: AppColors.charcoalGrey,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+        border: Border.all(
+          color: colors.onSurfaceVariant.withValues(alpha: 0.16),
+        ),
       ),
       child: Column(
         children: [
@@ -987,9 +1010,9 @@ class _CalendarCardState extends State<_CalendarCard> {
               child: Text(
                 'Amount / limit · Bar shows how much is left',
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: AppColors.coolGrey),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           Row(
@@ -1000,7 +1023,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.coolGrey,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -1133,8 +1156,9 @@ class _CalendarDayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final accent = Color(habit.colorValue);
-    final warning = Theme.of(context).colorScheme.error;
+    final warning = colors.error;
     final isQuit = habit.type == HabitType.quit;
     final amount = habit.countOn(day);
     final threshold = habit.dailyTrackingThreshold;
@@ -1194,15 +1218,11 @@ class _CalendarDayCell extends StatelessWidget {
                   child: _label(
                     '${day.day}',
                     _dateSize,
-                    showDetails ? AppColors.offWhite : AppColors.coolGrey,
+                    showDetails ? colors.onSurface : colors.onSurfaceVariant,
                   ),
                 ),
                 if (showNote)
-                  const Icon(
-                    Icons.notes_rounded,
-                    size: 9,
-                    color: AppColors.offWhite,
-                  ),
+                  Icon(Icons.notes_rounded, size: 9, color: colors.onSurface),
               ],
             ),
             if (showRatio) ...[
@@ -1210,7 +1230,7 @@ class _CalendarDayCell extends StatelessWidget {
               _label(
                 '${_compactAmount(amount)}/${_compactAmount(threshold)}',
                 _detailSize,
-                slip ? warning : AppColors.offWhite,
+                slip ? warning : colors.onSurface,
               ),
               const SizedBox(height: _detailGap),
               SizedBox(
@@ -1222,7 +1242,7 @@ class _CalendarDayCell extends StatelessWidget {
                         value: habit.dailyProgressOn(day),
                         minHeight: 3,
                         borderRadius: BorderRadius.circular(2),
-                        backgroundColor: (slip ? warning : AppColors.offWhite)
+                        backgroundColor: (slip ? warning : colors.onSurface)
                             .withValues(alpha: slip ? 0.38 : 0.20),
                         color: accent,
                         trackGap: 0,
@@ -1242,7 +1262,7 @@ class _CalendarDayCell extends StatelessWidget {
                         child: _label(
                           'Covered',
                           _detailSize,
-                          AppColors.coolGrey,
+                          colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -1258,7 +1278,7 @@ class _CalendarDayCell extends StatelessWidget {
               ),
             ] else if (showCovered) ...[
               const SizedBox(height: _detailGap),
-              _label('Covered', _detailSize, AppColors.coolGrey),
+              _label('Covered', _detailSize, colors.onSurfaceVariant),
             ],
           ],
         ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 
 enum HabitCompletionFilter {
   all('All'),
@@ -71,6 +70,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final dates = MaterialLocalizations.of(context);
     final selectedDay = widget.selectedDay;
     final monday = shiftHabitDay(widget.today, 1 - widget.today.weekday);
@@ -115,7 +115,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
               child: TextButton(
                 onPressed: _returnToToday,
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.offWhite,
+                  foregroundColor: colors.onSurface,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
                     vertical: 6,
@@ -138,7 +138,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
                           subtitle,
                           textAlign: TextAlign.center,
                           style: textTheme.labelSmall?.copyWith(
-                            color: AppColors.coolGrey,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                     ],
@@ -155,8 +155,8 @@ class _TodayTimelineState extends State<TodayTimeline> {
                   onPressed: widget.onAddHabit,
                   icon: const Icon(Icons.add_rounded, size: 28),
                   style: IconButton.styleFrom(
-                    backgroundColor: AppColors.burntOrange,
-                    foregroundColor: AppColors.carbon,
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
                     minimumSize: const Size(48, 48),
                   ),
                 ),
@@ -223,7 +223,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
     child: Container(
       height: 44,
       decoration: ShapeDecoration(
-        color: AppColors.burntOrange.withValues(alpha: 0.16),
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
         shape: const StadiumBorder(),
       ),
       child: Center(
@@ -236,12 +236,14 @@ class _TodayTimelineState extends State<TodayTimeline> {
               children: [
                 Text(
                   widget.filter.label,
-                  style: const TextStyle(color: AppColors.burntOrange),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
-                const Icon(
+                Icon(
                   Icons.expand_more_rounded,
                   size: 18,
-                  color: AppColors.burntOrange,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ],
             ),
@@ -273,13 +275,14 @@ class _TimelineDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final dates = MaterialLocalizations.of(context);
     final selected = day == selectedDay;
     final future = day.isAfter(today);
     final onTap = future ? null : () => onSelectDay(day);
     final fullDate = dates.formatFullDate(day);
-    final weekdayColor = selected ? AppColors.burntOrange : AppColors.coolGrey;
-    final numberColor = future ? AppColors.coolGrey : AppColors.offWhite;
+    final weekdayColor = selected ? colors.primary : colors.onSurfaceVariant;
+    final numberColor = future ? colors.onSurfaceVariant : colors.onSurface;
     final completion = future ? null : completionForDay(day);
     final progress =
         completion == null || completion.active == 0
@@ -311,7 +314,9 @@ class _TimelineDay extends StatelessWidget {
           child: Material(
             color:
                 selected
-                    ? AppColors.burntOrange.withValues(alpha: 0.10)
+                    ? Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.10)
                     : Colors.transparent,
             shape: pill,
             child: InkWell(
@@ -340,24 +345,24 @@ class _TimelineDay extends StatelessWidget {
                             strokeWidth: 2,
                             strokeCap: StrokeCap.round,
                             trackGap: 0,
-                            color: AppColors.burntOrange,
+                            color: colors.primary,
                             backgroundColor:
                                 selected
-                                    ? AppColors.burntOrange.withValues(
-                                      alpha: 0.22,
-                                    )
-                                    : AppColors.coolGrey.withValues(
-                                      alpha: 0.40,
-                                    ),
+                                    ? colors.primary.withValues(alpha: 0.22)
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                        .withValues(alpha: 0.40),
                           )
                         else
                           DecoratedBox(
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: AppColors.coolGrey.withValues(
-                                  alpha: 0.20,
-                                ),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant
+                                    .withValues(alpha: 0.20),
                               ),
                             ),
                           ),

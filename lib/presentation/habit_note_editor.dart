@@ -171,7 +171,10 @@ class _NoteEditorState extends State<_NoteEditor> {
     final errorText =
         error == null
             ? null
-            : Text(error, style: const TextStyle(color: AppColors.burntOrange));
+            : Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            );
 
     final color = Color(habit.colorValue);
     return UnsavedChangesGuard(

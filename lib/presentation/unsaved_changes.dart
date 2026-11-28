@@ -13,16 +13,22 @@ Future<UnsavedChangesChoice?> showUnsavedChangesDialog(
   context: context,
   builder:
       (context) => AlertDialog(
-        backgroundColor: AppColors.carbon,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
-          side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.2)),
+          side: BorderSide(
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.2),
+          ),
         ),
         title: const Text('Save your changes?', textAlign: TextAlign.center),
-        content: const Text(
+        content: Text(
           'Your changes have not been saved.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.coolGrey),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           Column(
@@ -49,7 +55,8 @@ Future<UnsavedChangesChoice?> showUnsavedChangesDialog(
                 const SizedBox(height: 8),
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.coolGrey,
+                    foregroundColor:
+                        Theme.of(context).colorScheme.onSurfaceVariant,
                     minimumSize: const Size.fromHeight(48),
                   ),
                   onPressed: () => Navigator.pop(context, choice),

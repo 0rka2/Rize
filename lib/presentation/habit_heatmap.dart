@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 
 class HabitHeatmap extends StatefulWidget {
   const HabitHeatmap({
@@ -133,7 +132,10 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                             style: Theme.of(
                               context,
                             ).textTheme.labelSmall?.copyWith(
-                              color: AppColors.coolGrey,
+                              color:
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                               fontSize: 10,
                             ),
                           ),
@@ -209,7 +211,10 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                               style: Theme.of(
                                 context,
                               ).textTheme.labelSmall?.copyWith(
-                                color: AppColors.coolGrey,
+                                color:
+                                    Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                 fontSize: 10,
                               ),
                             ),
@@ -263,7 +268,10 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                             style: Theme.of(
                               context,
                             ).textTheme.labelSmall?.copyWith(
-                              color: AppColors.coolGrey,
+                              color:
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                               fontSize: 10,
                             ),
                           ),
@@ -335,7 +343,7 @@ class _HeatmapDay extends StatelessWidget {
             ? color.withValues(alpha: progress)
             : mark == RepeatMark.filled
             ? color.withValues(alpha: 0.18)
-            : AppColors.carbon;
+            : Theme.of(context).scaffoldBackgroundColor;
 
     final cell = Container(
       key: inRange ? ValueKey('habit-heatmap-${dayKey(day)}') : null,
@@ -348,7 +356,9 @@ class _HeatmapDay extends StatelessWidget {
         border: Border.all(
           color:
               hasNote
-                  ? AppColors.offWhite.withValues(alpha: 0.8)
+                  ? Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.8)
                   : progress == 1
                   ? fill
                   : Colors.transparent,
@@ -361,7 +371,10 @@ class _HeatmapDay extends StatelessWidget {
                 width: size * (mark == RepeatMark.filled ? 0.42 : 0.24),
                 height: size * (mark == RepeatMark.filled ? 0.42 : 0.24),
                 decoration: BoxDecoration(
-                  color: mark == RepeatMark.filled ? color : AppColors.coolGrey,
+                  color:
+                      mark == RepeatMark.filled
+                          ? color
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                   borderRadius: BorderRadius.circular(1),
                 ),
               ),
@@ -405,7 +418,7 @@ class HabitProgressIndicators extends StatelessWidget {
         icon: Icons.local_fire_department_rounded,
         title: 'Current streak',
         value: streakLabel,
-        color: AppColors.burntOrange,
+        color: Theme.of(context).colorScheme.primary,
       );
       final goalCard = _ProgressCard(
         icon: goalReached ? Icons.check_rounded : Icons.track_changes_rounded,
@@ -450,14 +463,17 @@ class _ProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.charcoalGrey,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+        border: Border.all(
+          color: colors.onSurfaceVariant.withValues(alpha: 0.16),
+        ),
       ),
       child: Row(
         children: [
@@ -476,7 +492,7 @@ class _ProgressCard extends StatelessWidget {
                 Text(
                   title,
                   style: textTheme.labelMedium?.copyWith(
-                    color: AppColors.coolGrey,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 Text(

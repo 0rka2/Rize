@@ -8,7 +8,13 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 10;
+  static const _databaseVersion = 11;
+  static const _createAppSettings = '''
+    CREATE TABLE app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  ''';
   static const _createNoteSlips = '''
     CREATE TABLE note_slips (
       habit_id TEXT NOT NULL,
@@ -84,6 +90,7 @@ class HabitRepository {
         ''');
         await database.execute(_createNoteSlips);
         await _createCategories(database);
+        await database.execute(_createAppSettings);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -187,8 +194,31 @@ class HabitRepository {
             'ALTER TABLE habits ADD COLUMN archived_on TEXT',
           );
         }
+        if (oldVersion < 11) {
+          await database.execute(_createAppSettings);
+        }
       },
     );
+  }
+
+  Future<String?> loadThemeMode() async {
+    final database = await _db;
+    final rows = await database.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['theme_mode'],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single['value'] as String;
+  }
+
+  Future<void> saveThemeMode(String mode) async {
+    final database = await _db;
+    await database.insert('app_settings', {
+      'key': 'theme_mode',
+      'value': mode,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<void> _createCategories(DatabaseExecutor database) async {

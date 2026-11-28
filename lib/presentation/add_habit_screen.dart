@@ -322,6 +322,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   );
 
   Widget _buildForm(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final accent = Color(_colorValue);
     final isQuit = _type == HabitType.quit;
     return Scaffold(
@@ -553,18 +554,20 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             vertical: 18,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.charcoalGrey,
+                            color: colors.surface,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: AppColors.coolGrey.withValues(alpha: 0.2),
+                              color: colors.onSurfaceVariant.withValues(
+                                alpha: 0.2,
+                              ),
                             ),
                           ),
                           child: Row(
                             children: [
                               Expanded(child: Text(_goalPeriodLabel)),
-                              const Icon(
+                              Icon(
                                 Icons.chevron_right_rounded,
-                                color: AppColors.coolGrey,
+                                color: colors.onSurfaceVariant,
                               ),
                             ],
                           ),
@@ -576,11 +579,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   _label('Categories'),
                   ListTile(
                     key: const Key('habit-categories'),
-                    tileColor: AppColors.charcoalGrey,
+                    tileColor: colors.surface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                       side: BorderSide(
-                        color: AppColors.coolGrey.withValues(alpha: 0.2),
+                        color: colors.onSurfaceVariant.withValues(alpha: 0.2),
                       ),
                     ),
                     title: Text(
@@ -598,9 +601,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                               dimension: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                            : const Icon(
+                            : Icon(
                               Icons.chevron_right_rounded,
-                              color: AppColors.coolGrey,
+                              color: colors.onSurfaceVariant,
                             ),
                     onTap: _loadingCategories ? null : _chooseCategories,
                   ),
@@ -617,7 +620,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 child: Text(
                   error,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.burntOrange),
+                  style: TextStyle(color: colors.primary),
                 ),
               ),
             Padding(
@@ -798,8 +801,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
       label.toUpperCase(),
-      style: const TextStyle(
-        color: AppColors.coolGrey,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.5,
       ),
@@ -824,17 +827,22 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   InputDecoration _decoration(String hint) => InputDecoration(
     hintText: hint,
     filled: true,
-    fillColor: AppColors.charcoalGrey,
+    fillColor: Theme.of(context).colorScheme.surface,
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.2)),
+      borderSide: BorderSide(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.2),
+      ),
     ),
   );
 
-  TextStyle? _hintStyle(BuildContext context) => Theme.of(
-    context,
-  ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey);
+  TextStyle? _hintStyle(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodySmall
+      ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
 }
 
 class _HoldToDeleteButton extends StatefulWidget {
@@ -870,8 +878,11 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final enabled = widget.onHold != null;
-    final color = enabled ? _foreground : AppColors.coolGrey;
+    final dangerColor =
+        colors.brightness == Brightness.dark ? _foreground : colors.error;
+    final color = enabled ? dangerColor : colors.onSurfaceVariant;
     return Semantics(
       excludeSemantics: true,
       button: true,
@@ -915,7 +926,7 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
                           (context, _) => LinearProgressIndicator(
                             value: enabled ? _progress.value : 0,
                             backgroundColor: Colors.transparent,
-                            color: _foreground.withValues(alpha: 0.24),
+                            color: dangerColor.withValues(alpha: 0.24),
                             borderRadius: BorderRadius.zero,
                             trackGap: 0,
                             stopIndicatorRadius: 0,
@@ -956,7 +967,7 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
             'Hold for 3 seconds',
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           ),
         ],
       ),

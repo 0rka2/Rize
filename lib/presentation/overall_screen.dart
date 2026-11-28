@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 
 class DayCompletion {
   const DayCompletion({required this.done, required this.remaining});
@@ -166,7 +165,9 @@ class _MonthCalendar extends StatelessWidget {
                   child: Text(
                     dates.narrowWeekdays[weekday % DateTime.daysPerWeek],
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.coolGrey),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
             ],
@@ -218,6 +219,7 @@ class _CalendarDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     if (day.month != month.month) return const SizedBox(height: 44);
 
     final dates = MaterialLocalizations.of(context);
@@ -229,7 +231,7 @@ class _CalendarDay extends StatelessWidget {
     final dayNumber = Text(
       dates.formatDecimal(day.day),
       style: TextStyle(
-        color: isToday ? AppColors.burntOrange : null,
+        color: isToday ? colors.primary : null,
         fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
       ),
     );
@@ -242,7 +244,7 @@ class _CalendarDay extends StatelessWidget {
             excludeSemantics: true,
             label: dateLabel,
             child: DefaultTextStyle.merge(
-              style: const TextStyle(color: AppColors.coolGrey),
+              style: TextStyle(color: colors.onSurfaceVariant),
               child: dayNumber,
             ),
           ),
@@ -264,8 +266,7 @@ class _CalendarDay extends StatelessWidget {
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
-          color:
-              isSelected ? AppColors.burntOrange.withValues(alpha: 0.19) : null,
+          color: isSelected ? colors.primary.withValues(alpha: 0.19) : null,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -311,8 +312,11 @@ class _NoHabitsMark extends StatelessWidget {
   const _NoHabitsMark();
 
   @override
-  Widget build(BuildContext context) =>
-      const Icon(Icons.remove_rounded, size: 12, color: AppColors.coolGrey);
+  Widget build(BuildContext context) => Icon(
+    Icons.remove_rounded,
+    size: 12,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 }
 
 class _CalendarLegend extends StatelessWidget {
@@ -322,7 +326,10 @@ class _CalendarLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExcludeSemantics(
       child: DefaultTextStyle.merge(
-        style: const TextStyle(color: AppColors.coolGrey, fontSize: 12),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 12,
+        ),
         child: Wrap(
           spacing: 14,
           runSpacing: 4,
@@ -361,6 +368,7 @@ class _MonthlySummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     var completed = 0;
     var active = 0;
     var perfectDays = 0;
@@ -371,7 +379,7 @@ class _MonthlySummary extends StatelessWidget {
     }
 
     final theme = Theme.of(context).textTheme;
-    final caption = theme.bodySmall?.copyWith(color: AppColors.coolGrey);
+    final caption = theme.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     return _OverallCard(
       child: Row(
         children: [
@@ -384,7 +392,7 @@ class _MonthlySummary extends StatelessWidget {
                 Text(
                   active == 0 ? '—' : '${(100 * completed / active).round()}%',
                   style: theme.headlineMedium?.copyWith(
-                    color: AppColors.burntOrange,
+                    color: colors.primary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -403,7 +411,7 @@ class _MonthlySummary extends StatelessWidget {
               decoration: BoxDecoration(
                 border: BorderDirectional(
                   start: BorderSide(
-                    color: AppColors.coolGrey.withValues(alpha: 0.3),
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.3),
                   ),
                 ),
               ),
@@ -443,6 +451,7 @@ class _DayBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final date = MaterialLocalizations.of(context).formatMediumDate(day);
     final result = completion;
     final theme = Theme.of(context).textTheme;
@@ -477,7 +486,7 @@ class _DayBreakdown extends StatelessWidget {
                           '${result.completed} of ${result.active} done',
                           textAlign: TextAlign.end,
                           style: theme.labelLarge?.copyWith(
-                            color: AppColors.burntOrange,
+                            color: colors.primary,
                           ),
                         ),
                       ),
@@ -487,9 +496,9 @@ class _DayBreakdown extends StatelessWidget {
               ),
               if (result == null) ...[
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'No habits were due on this day.',
-                  style: TextStyle(color: AppColors.coolGrey),
+                  style: TextStyle(color: colors.onSurfaceVariant),
                 ),
               ],
             ],
@@ -500,11 +509,13 @@ class _DayBreakdown extends StatelessWidget {
             height: 12,
             indent: 4,
             endIndent: 4,
-            color: AppColors.coolGrey.withValues(alpha: 0.2),
+            color: colors.onSurfaceVariant.withValues(alpha: 0.2),
           ),
-          if (result.done.isNotEmpty) ..._habitCards('Done', result.done),
+          if (result.done.isNotEmpty)
+            ..._habitCards(context, 'Done', result.done),
           if (result.remaining.isNotEmpty)
             ..._habitCards(
+              context,
               isToday ? 'Still to do' : 'Missed',
               result.remaining,
             ),
@@ -513,13 +524,22 @@ class _DayBreakdown extends StatelessWidget {
     );
   }
 
-  List<Widget> _habitCards(String label, List<Habit> habits) {
+  List<Widget> _habitCards(
+    BuildContext context,
+    String label,
+    List<Habit> habits,
+  ) {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
         child: Semantics(
           header: true,
-          child: Text(label, style: const TextStyle(color: AppColors.coolGrey)),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
       for (final habit in habits)
@@ -541,8 +561,10 @@ class _CompletionRing extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircularProgressIndicator(
       value: value,
-      color: AppColors.burntOrange,
-      backgroundColor: AppColors.coolGrey.withValues(alpha: 0.42),
+      color: Theme.of(context).colorScheme.primary,
+      backgroundColor: Theme.of(
+        context,
+      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.42),
       strokeWidth: 2.5,
       strokeAlign: CircularProgressIndicator.strokeAlignInside,
       strokeCap: StrokeCap.round,
@@ -564,7 +586,7 @@ class _OverallCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.charcoalGrey,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(20),
       child: Padding(padding: padding, child: child),
     );
