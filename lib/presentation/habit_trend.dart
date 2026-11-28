@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 
 enum _TrendRange {
   week('1 Week', 7),
@@ -168,6 +167,7 @@ class _HabitTrendState extends State<HabitTrend> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final habit = widget.habit;
     final dates = MaterialLocalizations.of(context);
     final text = Theme.of(context).textTheme;
@@ -202,7 +202,7 @@ class _HabitTrendState extends State<HabitTrend> {
     final periodName = yearly ? 'month' : 'day';
     return Card(
       margin: EdgeInsets.zero,
-      color: AppColors.charcoalGrey,
+      color: colors.surface,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -227,7 +227,7 @@ class _HabitTrendState extends State<HabitTrend> {
               },
             ),
             const SizedBox(height: 8),
-            Text(dateRange, style: const TextStyle(color: AppColors.coolGrey)),
+            Text(dateRange, style: TextStyle(color: colors.onSurfaceVariant)),
             const SizedBox(height: 18),
             _TrendChart(
               habit: habit,
@@ -269,7 +269,7 @@ class _HabitTrendState extends State<HabitTrend> {
             ),
             Text(
               selected.description,
-              style: const TextStyle(color: AppColors.coolGrey),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ],
         ),
@@ -286,6 +286,7 @@ class _TrendHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final title = Semantics(
       header: true,
       child: Text(
@@ -296,7 +297,7 @@ class _TrendHeader extends StatelessWidget {
       ),
     );
     final selector = Material(
-      color: AppColors.carbon,
+      color: Theme.of(context).scaffoldBackgroundColor,
       borderRadius: BorderRadius.circular(28),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -311,7 +312,7 @@ class _TrendHeader extends StatelessWidget {
                   child: Material(
                     color:
                         option == range
-                            ? AppColors.coolGrey.withValues(alpha: 0.24)
+                            ? colors.onSurfaceVariant.withValues(alpha: 0.24)
                             : Colors.transparent,
                     borderRadius: BorderRadius.circular(24),
                     clipBehavior: Clip.antiAlias,
@@ -329,7 +330,7 @@ class _TrendHeader extends StatelessWidget {
                               option.label,
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(color: AppColors.offWhite),
+                                  ?.copyWith(color: colors.onSurface),
                             ),
                           ),
                         ),
@@ -397,6 +398,7 @@ class _TrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final goal = usesPercentage ? 100.0 : habit.dailyTrackingThreshold;
     final maximum = points.fold(
       goal,
@@ -408,14 +410,14 @@ class _TrendChart extends StatelessWidget {
     final color = Color(habit.colorValue);
     final trackColor = Color.alphaBlend(
       color.withValues(alpha: 0.27),
-      AppColors.charcoalGrey,
+      colors.surface,
     );
     final textScaler = MediaQuery.textScalerOf(context);
     final tickHeight = textScaler.scale(16);
     final dates = MaterialLocalizations.of(context);
     final label = Theme.of(
       context,
-    ).textTheme.labelSmall?.copyWith(color: AppColors.coolGrey);
+    ).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -471,7 +473,7 @@ class _TrendChart extends StatelessWidget {
                                       style:
                                           points[index].date == selected
                                               ? label?.copyWith(
-                                                color: AppColors.offWhite,
+                                                color: colors.onSurface,
                                               )
                                               : label,
                                     ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 import 'habit_icons.dart';
 
 const _tileRadius = 8.0;
@@ -29,6 +28,7 @@ class RecentHabitsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final days = List.generate(5, (index) => shiftHabitDay(today, index - 4));
     final dates = MaterialLocalizations.of(context);
     final range =
@@ -36,7 +36,9 @@ class RecentHabitsTable extends StatelessWidget {
             ? '${dates.formatShortMonthDay(days.first)} – ${dates.formatShortMonthDay(today)}'
             : '${dates.formatShortDate(days.first)} – ${dates.formatShortDate(today)}';
     final border = BorderSide(
-      color: AppColors.coolGrey.withValues(alpha: 0.16),
+      color: Theme.of(
+        context,
+      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
     );
     final textTheme = Theme.of(context).textTheme;
 
@@ -58,7 +60,7 @@ class RecentHabitsTable extends StatelessWidget {
                 range,
                 textAlign: TextAlign.end,
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.coolGrey,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ),
@@ -66,7 +68,7 @@ class RecentHabitsTable extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Material(
-          color: AppColors.charcoalGrey,
+          color: colors.surface,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -90,7 +92,7 @@ class RecentHabitsTable extends StatelessWidget {
                         child: Text(
                           '${habits.length} ${habits.length == 1 ? 'habit' : 'habits'}',
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.coolGrey,
+                            color: colors.onSurfaceVariant,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -121,6 +123,7 @@ class RecentHabitsTable extends StatelessWidget {
   static const _weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
   Widget _dateHeading(BuildContext context, DateTime day, double tileSize) {
+    final colors = Theme.of(context).colorScheme;
     final dates = MaterialLocalizations.of(context);
     final isToday = day == today;
     final textTheme = Theme.of(context).textTheme;
@@ -133,7 +136,9 @@ class RecentHabitsTable extends StatelessWidget {
         decoration:
             isToday
                 ? BoxDecoration(
-                  color: AppColors.burntOrange.withValues(alpha: 0.12),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 )
                 : null,
@@ -145,7 +150,7 @@ class RecentHabitsTable extends StatelessWidget {
               Text(
                 _weekdays[day.weekday - 1],
                 style: textTheme.labelMedium?.copyWith(
-                  color: isToday ? AppColors.burntOrange : AppColors.coolGrey,
+                  color: isToday ? colors.primary : colors.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -153,7 +158,7 @@ class RecentHabitsTable extends StatelessWidget {
               Text(
                 dates.formatDecimal(day.day),
                 style: textTheme.titleSmall?.copyWith(
-                  color: isToday ? AppColors.burntOrange : AppColors.offWhite,
+                  color: isToday ? colors.primary : colors.onSurface,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -212,7 +217,7 @@ class RecentHabitsTable extends StatelessWidget {
                         semanticsLabel:
                             '$streakCount ${streak == 1 ? 'day' : 'days'} streak',
                         style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.coolGrey,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],

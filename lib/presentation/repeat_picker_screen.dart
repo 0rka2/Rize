@@ -22,12 +22,6 @@ String specificDaysLabel(int weekdays) {
   };
 }
 
-const _background = Color(0xFF111113);
-const _surface = Color(0xFF19191B);
-const _border = Color(0xFF2C2C2E);
-const _muted = Color(0xFFA1A1AA);
-const _text = Color(0xFFF4F4F5);
-
 class RepeatPickerScreen extends StatefulWidget {
   const RepeatPickerScreen({required this.habit, super.key});
 
@@ -45,11 +39,25 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     GoalPeriod.monthly,
     GoalPeriod.everyFewDays,
   ];
+  static const _darkBackground = Color(0xFF111113);
+  static const _darkForeground = Color(0xFFF4F4F5);
 
   late final RepeatSelection _initial;
   late RepeatSelection _draft;
   bool _showWeekdays = false;
 
+  ThemeData get _theme => Theme.of(context);
+  bool get _isDark => _theme.brightness == Brightness.dark;
+  Color get _background =>
+      _isDark ? _darkBackground : _theme.scaffoldBackgroundColor;
+  Color get _surface =>
+      _isDark ? const Color(0xFF19191B) : _theme.colorScheme.surface;
+  Color get _border =>
+      _isDark
+          ? const Color(0xFF2C2C2E)
+          : _theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.2);
+  Color get _muted => _theme.colorScheme.onSurfaceVariant;
+  Color get _text => _isDark ? _darkForeground : _theme.colorScheme.onSurface;
   Color get _accent => Color(widget.habit.colorValue);
   Color get _selection =>
       Color.alphaBlend(_accent.withValues(alpha: 0.08), _surface);
@@ -57,8 +65,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
       Color.alphaBlend(_accent.withValues(alpha: 0.15), _surface);
   Color get _onAccent =>
       ThemeData.estimateBrightnessForColor(_accent) == Brightness.dark
-          ? _text
-          : _background;
+          ? _darkForeground
+          : _darkBackground;
 
   @override
   void initState() {
@@ -169,7 +177,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                         style: IconButton.styleFrom(
                           backgroundColor: _surface,
                           foregroundColor: _text,
-                          side: const BorderSide(color: _border),
+                          side: BorderSide(color: _border),
                         ),
                         icon: const Icon(Icons.chevron_left_rounded, size: 21),
                       ),
@@ -177,7 +185,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                         child: Text(
                           _showWeekdays ? 'On specific days' : 'Goal & Streak',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                             color: _text,
@@ -217,8 +225,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
       Column(
         children: [
           for (final period in _periods) ...[
-            if (period != _periods.first)
-              const Divider(height: 1, color: _border),
+            if (period != _periods.first) Divider(height: 1, color: _border),
             _option(period),
           ],
         ],
@@ -314,7 +321,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                   if (selected)
                     Icon(Icons.check_circle, size: 24, color: _accent),
                   if (specificDays)
-                    const Icon(Icons.chevron_right, size: 18, color: _muted),
+                    Icon(Icons.chevron_right, size: 18, color: _muted),
                 ],
               ),
             ),
@@ -363,7 +370,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
       foregroundColor: _text,
       disabledForegroundColor: _muted.withValues(alpha: 0.45),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      side: const BorderSide(color: _border),
+      side: BorderSide(color: _border),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(64, 0, 15, 12),
@@ -373,7 +380,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF1D1D21),
+                color: _isDark ? const Color(0xFF1D1D21) : _background,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: FittedBox(
@@ -384,7 +391,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                       if (rolling) const TextSpan(text: 'Every '),
                       TextSpan(
                         text: '$value',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _text,
                           fontSize: 19,
                           fontWeight: FontWeight.w700,
@@ -393,7 +400,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                       TextSpan(text: rolling ? ' days' : ' / $interval'),
                     ],
                   ),
-                  style: const TextStyle(color: _muted, fontSize: 14),
+                  style: TextStyle(color: _muted, fontSize: 14),
                 ),
               ),
             ),
@@ -490,7 +497,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                                     child: Text(
                                       name[0],
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         color: _muted,
                                         fontSize: 11,
                                       ),
@@ -680,7 +687,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                       center:
                           fill && (index.isOdd || index == 6) ? _accent : null,
                     ),
-                  const Text(
+                  Text(
                     ' Example',
                     style: TextStyle(color: _muted, fontSize: 12),
                   ),
@@ -745,7 +752,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                 habit.buildRepeat.fillGaps,
                 (value) => _update(fillGaps: value),
               ),
-              const Divider(height: 24, color: _border),
+              Divider(height: 24, color: _border),
               _streak(
                 streak,
                 streak == 1 ? 'check-in in a row' : 'check-ins in a row',
@@ -849,7 +856,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
           children: [
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _text,
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
@@ -866,7 +873,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
         child: Switch(
           value: value,
           onChanged: change,
-          activeThumbColor: _text,
+          activeThumbColor: _darkForeground,
           activeTrackColor: _accent,
           inactiveThumbColor: _accent,
         ),
@@ -880,7 +887,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     children: [
       Text(
         '$count',
-        style: const TextStyle(
+        style: TextStyle(
           color: _text,
           fontSize: 34,
           fontWeight: FontWeight.w700,
@@ -896,7 +903,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
         children: [
           _cell(color, size, center: center),
           const SizedBox(width: 5),
-          Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+          Text(label, style: TextStyle(color: _muted, fontSize: 12)),
         ],
       );
 
@@ -904,7 +911,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     padding: const EdgeInsets.only(left: 4, bottom: 8),
     child: Text(
       label.toUpperCase(),
-      style: const TextStyle(
+      style: TextStyle(
         color: _muted,
         fontSize: 13,
         fontWeight: FontWeight.w700,
@@ -915,7 +922,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
 
   Widget _body(String label) => Text(
     label,
-    style: const TextStyle(
+    style: TextStyle(
       color: _muted,
       fontSize: 14,
       fontWeight: FontWeight.w600,
@@ -927,7 +934,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     color: _surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: _border),
+      side: BorderSide(color: _border),
     ),
     clipBehavior: Clip.antiAlias,
     child: child,

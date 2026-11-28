@@ -11,6 +11,7 @@ import 'package:rize/presentation/habit_detail_screen.dart';
 import 'package:rize/presentation/habit_trend.dart';
 import 'package:rize/presentation/home_screen.dart';
 import 'package:rize/presentation/recent_habits_table.dart';
+import 'package:rize/presentation/settings_screen.dart';
 import 'package:rize/presentation/today_timeline.dart';
 import 'package:rize/theme/app_colors.dart';
 
@@ -21,6 +22,10 @@ class _MemoryHabitRepository extends HabitRepository {
   bool failSavingNotes = false;
   bool failSavingHabits = false;
   Duration saveDelay = Duration.zero;
+  String? savedThemeMode;
+
+  @override
+  Future<void> saveThemeMode(String mode) async => savedThemeMode = mode;
 
   @override
   Future<List<Habit>> loadHabits() async => habits;
@@ -194,6 +199,78 @@ Future<void> _pumpTrend(
 }
 
 void main() {
+  testWidgets('Settings shows placeholders and saves the app theme', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final repository = _MemoryHabitRepository();
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Settings'));
+    await tester.pumpAndSettle();
+
+    final settings = find.byType(SettingsScreen);
+    Brightness brightness() => Theme.of(tester.element(settings)).brightness;
+    expect(find.text('APP'), findsOneWidget);
+    expect(find.text('ABOUT'), findsOneWidget);
+    for (final label in [
+      'Habit reminders',
+      'Backup & restore',
+      'Language',
+      'Help',
+      'Rate the app',
+      'Visit website',
+    ]) {
+      final tile = find.widgetWithText(ListTile, label);
+      expect(
+        find.descendant(of: tile, matching: find.text('Coming soon')),
+        findsOneWidget,
+      );
+      expect(tester.widget<ListTile>(tile).onTap, isNull);
+    }
+
+    tester.view.physicalSize = const Size(320, 600);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final themeTile = find.widgetWithText(ListTile, 'Theme');
+    void expectThemeLabel(String label) => expect(
+      find.descendant(of: themeTile, matching: find.text(label)),
+      findsOneWidget,
+    );
+    Future<void> selectTheme(String label) async {
+      await tester.tap(themeTile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SimpleDialogOption, label));
+      await tester.pumpAndSettle();
+      expectThemeLabel(label);
+    }
+
+    expect(brightness(), Brightness.dark);
+    expectThemeLabel('Dark');
+    await selectTheme('Light');
+    expect(brightness(), Brightness.light);
+    expect(repository.savedThemeMode, 'light');
+
+    await selectTheme('System');
+    expect(brightness(), Brightness.light);
+    expect(repository.savedThemeMode, 'system');
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+
+    await selectTheme('Dark');
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+    expect(repository.savedThemeMode, 'dark');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('existing archived habits stay hidden and count in past totals', (
     tester,
   ) async {
@@ -398,11 +475,14 @@ void main() {
     await tester.tap(overallTab);
     await tester.pumpAndSettle();
     expect(find.text('50%'), findsOneWidget);
-    expect(tester.widget<NavigationDestination>(settingsTab).enabled, isFalse);
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
     expect(find.text('No habit activity this month'), findsOneWidget);
+
+    await tester.tap(settingsTab);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
 
     await tester.tap(habitsTab);
     await tester.pumpAndSettle();
@@ -1985,7 +2065,7 @@ void main() {
       }
       expect(
         tester.widget<Text>(find.text('2')).style?.color,
-        AppColors.burntOrange,
+        Theme.of(tester.element(find.text('2'))).colorScheme.primary,
       );
       expect(tester.takeException(), isNull);
     },
@@ -2477,7 +2557,12 @@ void main() {
         ),
       ),
     );
-    expect((slip.decoration! as BoxDecoration).color, AppColors.carbon);
+    expect(
+      (slip.decoration! as BoxDecoration).color,
+      Theme.of(
+        tester.element(find.byType(HabitHeatmap)),
+      ).scaffoldBackgroundColor,
+    );
     expect(
       (slipFreeDay.decoration! as BoxDecoration).color,
       AppColors.burntOrange,

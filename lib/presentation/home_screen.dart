@@ -30,9 +30,10 @@ enum _HabitView {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({required this.repository, super.key});
+  const HomeScreen({required this.repository, this.settings, super.key});
 
   final HabitRepository repository;
+  final Widget? settings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -563,12 +564,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   sliver: SliverToBoxAdapter(child: _StorageMessage()),
                 ),
               if (!canTrack)
-                const SliverPadding(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   sliver: SliverToBoxAdapter(
                     child: Text(
                       'Read-only · Tracking is available for the past $_editablePastDays days.',
-                      style: TextStyle(color: AppColors.coolGrey),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -661,6 +664,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildTabs({required Widget habits, required DateTime today}) {
+    final colors = Theme.of(context).colorScheme;
+    final settings = widget.settings;
     return Scaffold(
       body: IndexedStack(
         index: _selectedTab,
@@ -691,38 +696,33 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+          if (settings != null) settings,
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
-        backgroundColor: AppColors.charcoalGrey,
-        indicatorColor: AppColors.burntOrange.withValues(alpha: 0.2),
+        backgroundColor: colors.surface,
+        indicatorColor: colors.primary.withValues(alpha: 0.2),
         height: 64,
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(
-              Icons.home_rounded,
-              color: AppColors.burntOrange,
-            ),
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded, color: colors.primary),
             label: 'Habits',
           ),
           NavigationDestination(
-            icon: Icon(Icons.bar_chart_rounded),
-            selectedIcon: Icon(
-              Icons.bar_chart_rounded,
-              color: AppColors.burntOrange,
-            ),
+            icon: const Icon(Icons.bar_chart_rounded),
+            selectedIcon: Icon(Icons.bar_chart_rounded, color: colors.primary),
             label: 'Overall',
             tooltip: 'Overall performance',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            label: 'Settings',
-            tooltip: 'Settings coming later',
-            enabled: false,
-          ),
+          if (settings != null)
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded, color: colors.primary),
+              label: 'Settings',
+            ),
         ],
       ),
     );
@@ -744,6 +744,7 @@ class _CategoryFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return ChoiceChip(
       tooltip: label,
       avatar: icon,
@@ -752,13 +753,13 @@ class _CategoryFilterChip extends StatelessWidget {
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       iconTheme: IconThemeData(
-        color: selected ? AppColors.burntOrange : AppColors.offWhite,
+        color: selected ? colors.primary : colors.onSurface,
       ),
       labelStyle: TextStyle(
-        color: selected ? AppColors.burntOrange : AppColors.offWhite,
+        color: selected ? colors.primary : colors.onSurface,
       ),
-      backgroundColor: AppColors.charcoalGrey,
-      selectedColor: AppColors.burntOrange.withValues(alpha: 0.16),
+      backgroundColor: colors.surface,
+      selectedColor: colors.primary.withValues(alpha: 0.16),
       shape: const StadiumBorder(),
       showCheckmark: false,
       selected: selected,
@@ -774,11 +775,12 @@ class _HabitMenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
-        color: AppColors.burntOrange.withValues(alpha: 0.16),
+        color: colors.primary.withValues(alpha: 0.16),
         shape: const StadiumBorder(),
       ),
       child: Row(
@@ -789,14 +791,10 @@ class _HabitMenuLabel extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.burntOrange),
+              style: TextStyle(color: colors.primary),
             ),
           ),
-          const Icon(
-            Icons.expand_more_rounded,
-            size: 18,
-            color: AppColors.burntOrange,
-          ),
+          Icon(Icons.expand_more_rounded, size: 18, color: colors.primary),
         ],
       ),
     );
@@ -999,6 +997,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final accent = Color(_habit.colorValue);
     final unit = _habit.unit.isEmpty ? 'times' : _habit.unit;
     final percent = (_progress * 100).round();
@@ -1021,12 +1020,15 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
             transform: Matrix4.translationValues(0, _dragOffset, 0),
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
             decoration: BoxDecoration(
-              color: const Color(0xFF171719),
+              color:
+                  Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF171719)
+                      : Theme.of(context).scaffoldBackgroundColor,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(30),
               ),
               border: Border.all(
-                color: AppColors.coolGrey.withValues(alpha: 0.16),
+                color: colors.onSurfaceVariant.withValues(alpha: 0.16),
               ),
             ),
             child: SingleChildScrollView(
@@ -1046,7 +1048,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                           width: 48,
                           height: 5,
                           decoration: BoxDecoration(
-                            color: AppColors.coolGrey.withValues(alpha: 0.35),
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.35,
+                            ),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -1085,13 +1089,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.coolGrey),
+                                    ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                             const SizedBox(height: 3),
                             Text(
                               '${isToday ? 'Today  ·  ' : ''}${_dateLabel(widget.today)}',
                               style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.coolGrey),
+                                  ?.copyWith(color: colors.onSurfaceVariant),
                             ),
                           ],
                         ),
@@ -1119,10 +1123,10 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                           child: Container(
                             height: 82,
                             decoration: BoxDecoration(
-                              color: AppColors.charcoalGrey,
+                              color: colors.surface,
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(
-                                color: AppColors.coolGrey.withValues(
+                                color: colors.onSurfaceVariant.withValues(
                                   alpha: 0.15,
                                 ),
                               ),
@@ -1172,10 +1176,11 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                     unit,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(color: AppColors.coolGrey),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1196,7 +1201,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     child: LinearProgressIndicator(
                       value: _progress,
                       minHeight: 7,
-                      backgroundColor: AppColors.coolGrey.withValues(
+                      backgroundColor: colors.onSurfaceVariant.withValues(
                         alpha: 0.2,
                       ),
                       color: accent,
@@ -1209,13 +1214,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         child: Text(
                           _goalLabel(unit),
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: AppColors.coolGrey),
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ),
                       Text(
                         '$percent%',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.coolGrey,
+                          color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1289,9 +1294,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       liveRegion: true,
                       child: Text(
                         'Your check-in could not be saved. Please try again.',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        style: TextStyle(color: colors.error),
                       ),
                     ),
                   ],
@@ -1380,8 +1383,12 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
         child: OutlinedButton(
           onPressed: _isSaving ? null : onPressed,
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.offWhite,
-            side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.18)),
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            side: BorderSide(
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.18),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(17),
             ),
@@ -1398,9 +1405,17 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   }) => OutlinedButton(
     onPressed: _isSaving ? null : onPressed,
     style: OutlinedButton.styleFrom(
-      foregroundColor: selected ? AppColors.offWhite : AppColors.coolGrey,
-      backgroundColor: selected ? AppColors.charcoalGrey : Colors.transparent,
-      side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+      foregroundColor:
+          selected
+              ? Theme.of(context).colorScheme.onSurface
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+      backgroundColor:
+          selected ? Theme.of(context).colorScheme.surface : Colors.transparent,
+      side: BorderSide(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+      ),
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(vertical: 13),
     ),
@@ -1506,6 +1521,7 @@ class _HabitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final color = Color(habit.colorValue);
     final isQuit = habit.type == HabitType.quit;
     final trackingColor = isQuit ? _quitTrackingColor : color;
@@ -1518,10 +1534,10 @@ class _HabitCard extends StatelessWidget {
     final checkIn = compact ? onEditLog : onTrack;
     final outlineColor =
         checkIn == null
-            ? AppColors.coolGrey.withValues(alpha: 0.38)
+            ? colors.onSurfaceVariant.withValues(alpha: 0.38)
             : trackingColor;
     return Material(
-      color: AppColors.charcoalGrey,
+      color: colors.surface,
       borderRadius: cornerRadius,
       child: InkWell(
         onTap: onOpen,
@@ -1535,7 +1551,7 @@ class _HabitCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: cornerRadius,
             border: Border.all(
-              color: AppColors.coolGrey.withValues(alpha: 0.16),
+              color: colors.onSurfaceVariant.withValues(alpha: 0.16),
             ),
           ),
           child: Column(
@@ -1572,7 +1588,7 @@ class _HabitCard extends StatelessWidget {
                         Text(
                           _progressLabel(amount, threshold, complete),
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.coolGrey),
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -1646,7 +1662,7 @@ class _HabitCard extends StatelessWidget {
                       value: fillStrength,
                       minHeight: 4,
                       borderRadius: BorderRadius.circular(2),
-                      backgroundColor: AppColors.coolGrey.withValues(
+                      backgroundColor: colors.onSurfaceVariant.withValues(
                         alpha: 0.16,
                       ),
                       color: color,
@@ -1678,12 +1694,12 @@ class _EmptyState extends StatelessWidget {
           width: 76,
           height: 76,
           decoration: BoxDecoration(
-            color: AppColors.charcoalGrey,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(26),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.spa_outlined,
-            color: AppColors.burntOrange,
+            color: Theme.of(context).colorScheme.primary,
             size: 36,
           ),
         ),
@@ -1699,9 +1715,9 @@ class _EmptyState extends StatelessWidget {
         Text(
           'Choose one thing you’d like to make part of your day.',
           textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: AppColors.coolGrey),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -1722,12 +1738,12 @@ class _StorageMessage extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: AppColors.charcoalGrey,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
     ),
-    child: const Text(
+    child: Text(
       'Your changes may not have been saved. Please try again.',
-      style: TextStyle(color: AppColors.burntOrange),
+      style: TextStyle(color: Theme.of(context).colorScheme.primary),
     ),
   );
 }
