@@ -203,11 +203,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (habit.tapAction == TapAction.addOne) {
-      final result = await _saveTrackingChange(habit.id, (current) {
-        return current.countOn(day) < current.dailyTrackingThreshold
-            ? current.addCount(day)
-            : null;
-      });
+      final result = await _saveTrackingChange(
+        habit.id,
+        (current) => current.canQuickAddOn(day) ? current.addCount(day) : null,
+      );
       if (!result.openEditor) return result.habit;
     }
 
@@ -364,8 +363,8 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     final days = <DateTime, DayCompletion>{};
     for (var day = start; !day.isAfter(end); day = shiftHabitDay(day, 1)) {
-      var completed = 0;
-      var active = 0;
+      final done = <Habit>[];
+      final remaining = <Habit>[];
       for (final habit in _habits) {
         if (!_countsTowardCompletion(
           habit,
@@ -375,10 +374,12 @@ class _HomeScreenState extends State<HomeScreen> {
         )) {
           continue;
         }
-        active++;
-        if (habit.isCompleteOn(day, today: today)) completed++;
+        final group = habit.isCompleteOn(day, today: today) ? done : remaining;
+        group.add(habit);
       }
-      if (active > 0) days[day] = (completed: completed, active: active);
+      if (done.isNotEmpty || remaining.isNotEmpty) {
+        days[day] = DayCompletion(done: done, remaining: remaining);
+      }
     }
     return days;
   }
@@ -453,7 +454,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return _buildTabs(
       today: today,
-      unarchivedHabits: unarchivedHabits,
       habits: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadHabits,
@@ -476,10 +476,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     filter: _completionFilter,
                     onFilterChanged:
                         (filter) => setState(() => _completionFilter = filter),
-                    completionForDay:
-                        (date) =>
-                            _completionBetween(date, date, today)[date] ??
-                            (completed: 0, active: 0),
+                    completionForDay: (date) {
+                      final result =
+                          _completionBetween(date, date, today)[date];
+                      return (
+                        completed: result?.completed ?? 0,
+                        active: result?.active ?? 0,
+                      );
+                    },
                     onSelectDay:
                         (date) => setState(() {
                           _selectedDay = date == today ? null : date;
@@ -490,7 +494,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               if (showHabitMenus)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    showRecentDays ? 0 : 8,
+                    20,
+                    showRecentDays ? 4 : 12,
+                  ),
                   sliver: SliverToBoxAdapter(
                     child: Row(
                       children: [
@@ -612,30 +621,16 @@ class _HomeScreenState extends State<HomeScreen> {
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                  sliver: SliverList.builder(
+                  sliver: SliverList.separated(
                     itemCount: visibleHabits.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final habit = visibleHabits[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _HabitCard(
-                          habit: habit,
-                          day: day,
-                          isToday: isToday,
-                          showHeatmap: _habitView == _HabitView.heatmaps,
-                          onOpen: () => _openDetails(habit),
-                          onEditLog:
-                              canTrack
-                                  ? () => _openTrackingEditor(habit.id, day)
-                                  : null,
-                          onTrack:
-                              canTrack
-                                  ? () => _trackTimelineDay(
-                                    habit,
-                                    isToday ? null : day,
-                                  )
-                                  : null,
-                        ),
+                      return _buildHabitCard(
+                        habit,
+                        day,
+                        today,
+                        showHeatmap: _habitView == _HabitView.heatmaps,
                       );
                     },
                   ),
@@ -647,11 +642,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTabs({
-    required Widget habits,
-    required DateTime today,
-    required List<Habit> unarchivedHabits,
+  Widget _buildHabitCard(
+    Habit habit,
+    DateTime day,
+    DateTime today, {
+    required bool showHeatmap,
   }) {
+    final canTrack = _canTrackTimelineDay(day, today);
+    return _HabitCard(
+      habit: habit,
+      day: day,
+      isToday: day == today,
+      showHeatmap: showHeatmap,
+      onOpen: () => _openDetails(habit),
+      onEditLog: canTrack ? () => _openTrackingEditor(habit.id, day) : null,
+      onTrack: canTrack ? () => _trackTimelineDay(habit, day) : null,
+    );
+  }
+
+  Widget _buildTabs({required Widget habits, required DateTime today}) {
     return Scaffold(
       body: IndexedStack(
         index: _selectedTab,
@@ -661,15 +670,24 @@ class _HomeScreenState extends State<HomeScreen> {
             child: RefreshIndicator(
               onRefresh: _loadHabits,
               child: OverallScreen(
-                habits: unarchivedHabits,
                 today: today,
                 isLoading: _isLoading,
                 storageMessage:
                     _hasStorageError ? const _StorageMessage() : null,
-                isActiveOn: (habit, day) => habit.isActiveOn(day, today: today),
                 completionBetween:
                     (start, end) => _completionBetween(start, end, today),
-                onOpenHabit: _openDetails,
+                buildHabitCard:
+                    (habit, day) => _HabitCard(
+                      habit: habit,
+                      day: day,
+                      isToday: day == today,
+                      compact: true,
+                      onOpen: () => _openDetails(habit),
+                      onEditLog:
+                          _canTrackTimelineDay(day, today)
+                              ? () => _openTrackingEditor(habit.id, day)
+                              : null,
+                    ),
               ),
             ),
           ),
@@ -1433,16 +1451,18 @@ class _HabitCard extends StatelessWidget {
     required this.habit,
     required this.day,
     required this.isToday,
-    required this.showHeatmap,
     required this.onOpen,
-    required this.onEditLog,
-    required this.onTrack,
+    this.showHeatmap = false,
+    this.compact = false,
+    this.onEditLog,
+    this.onTrack,
   });
 
   final Habit habit;
   final DateTime day;
   final bool isToday;
   final bool showHeatmap;
+  final bool compact;
   final VoidCallback onOpen;
   final VoidCallback? onEditLog;
   final VoidCallback? onTrack;
@@ -1489,16 +1509,22 @@ class _HabitCard extends StatelessWidget {
     final amount = habit.countOn(day);
     final threshold = habit.dailyTrackingThreshold;
     final fillStrength = habit.dailyProgressOn(day);
+    final cornerRadius = BorderRadius.circular(compact ? 14 : 22);
+    final checkIn = compact ? onEditLog : onTrack;
     return Material(
       color: AppColors.charcoalGrey,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: cornerRadius,
       child: InkWell(
         onTap: onOpen,
-        borderRadius: BorderRadius.circular(22),
+        onLongPress: compact ? onOpen : null,
+        borderRadius: cornerRadius,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding:
+              compact
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                  : const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: cornerRadius,
             border: Border.all(
               color: AppColors.coolGrey.withValues(alpha: 0.16),
             ),
@@ -1515,7 +1541,11 @@ class _HabitCard extends StatelessWidget {
                       color: color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(17),
                     ),
-                    child: Icon(habitIcon(habit.icon), color: color, size: 27),
+                    child: Icon(
+                      habitIcon(habit.icon),
+                      color: color,
+                      size: 27,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1538,56 +1568,62 @@ class _HabitCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 54,
-                    height: 54,
-                    child: GestureDetector(
-                      // A disabled check button should not open habit details.
-                      onTap: onTrack == null ? () {} : null,
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      child: IconButton.filled(
-                        tooltip: _trackTooltip(complete),
-                        onPressed: onTrack,
-                        onLongPress: onEditLog,
-                        style: IconButton.styleFrom(
-                          backgroundColor: color.withValues(
-                            alpha: 0.2 + 0.8 * fillStrength,
+                  if (!compact || checkIn != null) ...[
+                    const SizedBox(width: 8),
+                    SizedBox.square(
+                      dimension: 54,
+                      child: GestureDetector(
+                        // A disabled check button should not open habit details.
+                        onTap: checkIn == null ? () {} : null,
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        child: IconButton.filled(
+                          tooltip:
+                              compact
+                                  ? 'Log ${habit.name}'
+                                  : _trackTooltip(complete),
+                          onPressed: checkIn,
+                          onLongPress: compact ? null : onEditLog,
+                          style: IconButton.styleFrom(
+                            backgroundColor: color.withValues(
+                              alpha: 0.2 + 0.8 * fillStrength,
+                            ),
+                            foregroundColor:
+                                fillStrength >= 0.5 ? AppColors.carbon : color,
+                            shape: const CircleBorder(),
                           ),
-                          foregroundColor:
-                              fillStrength >= 0.5 ? AppColors.carbon : color,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(17),
-                          ),
+                          icon: const Icon(Icons.check_rounded, size: 30),
                         ),
-                        icon: const Icon(Icons.check_rounded, size: 30),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 12),
-              if (showHeatmap)
-                HabitHeatmap(
-                  habit: habit,
-                  startDate: shiftHabitDay(day, -179),
-                  endDate: day,
-                  showMonthLabels: false,
-                  showWeekdayLabels: false,
-                )
-              else
-                ExcludeSemantics(
-                  child: LinearProgressIndicator(
-                    value: fillStrength,
-                    minHeight: 4,
-                    borderRadius: BorderRadius.circular(2),
-                    backgroundColor: AppColors.coolGrey.withValues(alpha: 0.16),
-                    color: color,
-                    trackGap: 0,
-                    stopIndicatorRadius: 0,
+              if (!compact) ...[
+                const SizedBox(height: 12),
+                if (showHeatmap)
+                  HabitHeatmap(
+                    habit: habit,
+                    startDate: shiftHabitDay(day, -179),
+                    endDate: day,
+                    showMonthLabels: false,
+                    showWeekdayLabels: false,
+                  )
+                else
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: fillStrength,
+                      minHeight: 4,
+                      borderRadius: BorderRadius.circular(2),
+                      backgroundColor: AppColors.coolGrey.withValues(
+                        alpha: 0.16,
+                      ),
+                      color: color,
+                      trackGap: 0,
+                      stopIndicatorRadius: 0,
+                    ),
                   ),
-                ),
+              ],
             ],
           ),
         ),

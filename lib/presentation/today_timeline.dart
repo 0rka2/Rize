@@ -164,7 +164,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
             ),
           ],
         ),
-        if (widget.showWeekStrip) const SizedBox(height: 10),
+        if (widget.showWeekStrip) const SizedBox(height: 14),
         if (widget.showWeekStrip)
           LayoutBuilder(
             builder: (context, constraints) {

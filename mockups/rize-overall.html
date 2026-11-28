@@ -1,0 +1,250 @@
+<div id="rize-overall-preview" class="viz-dotted-background">
+  <article class="rize-screen" aria-label="Rize Overall tab mockup">
+    <header class="rize-header"><h1>Overall</h1></header>
+
+    <main class="rize-main">
+      <section class="rize-card rize-summary" aria-label="Monthly summary">
+        <div>
+          <p class="rize-caption">Month completion</p>
+          <strong class="rize-rate" data-rate></strong>
+          <p class="rize-caption" data-month-total></p>
+        </div>
+        <div class="rize-goal">
+          <strong data-perfect-days></strong>
+          <p class="rize-caption">Days you hit every goal</p>
+        </div>
+      </section>
+
+      <section class="rize-card rize-calendar" aria-labelledby="rize-month-heading">
+        <header class="rize-calendar-header">
+          <button type="button" class="rize-arrow cursor-interaction" data-previous aria-label="Previous month"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+          <h2 id="rize-month-heading" aria-live="polite"></h2>
+          <button type="button" class="rize-arrow cursor-interaction" data-next aria-label="Next month"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+        </header>
+        <div class="rize-grid rize-weekdays" aria-hidden="true">
+          <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+        </div>
+        <div class="rize-grid" data-calendar-days></div>
+        <div class="rize-legend rize-caption" aria-hidden="true">
+          <span><i class="rize-ring" style="--fill:100%"></i>All done</span>
+          <span><i class="rize-ring"></i>None done</span>
+          <span><i class="rize-rest">−</i>None due</span>
+        </div>
+      </section>
+
+      <section class="rize-card rize-detail" aria-labelledby="rize-day-heading" aria-live="polite">
+        <header class="rize-detail-header">
+          <h2 id="rize-day-heading" data-day-heading></h2>
+          <span class="rize-count" data-day-count></span>
+        </header>
+        <div data-day-habits></div>
+      </section>
+    </main>
+
+    <footer class="rize-nav" aria-label="Rize tabs">
+      <span><i data-lucide="house" aria-hidden="true"></i>Habits</span>
+      <span aria-current="page"><i data-lucide="chart-no-axes-column-increasing" aria-hidden="true"></i>Overall</span>
+      <span><i data-lucide="settings" aria-hidden="true"></i>Settings</span>
+    </footer>
+  </article>
+</div>
+
+<style>
+  #rize-overall-preview {
+    display: grid;
+    justify-items: center;
+    padding-block: 16px;
+  }
+
+  #rize-overall-preview .rize-screen {
+    --app-surface: #202124;
+    --app-card: #2c2d30;
+    --app-text: #f5f5f5;
+    --app-secondary: #b0b0ba;
+    --app-divider: #45464b;
+    --app-orange: #ff9b48;
+    --app-progress: #ff7a00;
+    --app-green: #43c77a;
+    --app-track: #62636a;
+    box-sizing: border-box;
+    width: min(100%, 408px);
+    overflow: hidden;
+    border: 1px solid var(--app-divider);
+    border-radius: 28px;
+    background: var(--app-surface);
+    color: var(--app-text);
+    color-scheme: dark;
+    font: 14px/1.45 Roboto, 'Segoe UI', sans-serif;
+  }
+
+  #rize-overall-preview :is(h1, h2, h3, p, ul) { margin: 0; }
+  #rize-overall-preview h1 { font-size: 25px; font-weight: 700; line-height: 1.2; }
+  #rize-overall-preview h2 { font-size: 16px; font-weight: 700; }
+  #rize-overall-preview h3 { font-size: 12px; font-weight: 600; color: var(--app-secondary); }
+  #rize-overall-preview .rize-header { padding: 18px 14px 14px; text-align: center; }
+  #rize-overall-preview .rize-main { display: grid; gap: 10px; padding: 0 8px 12px; }
+  #rize-overall-preview .rize-card { background: var(--app-card); border-radius: 17px; }
+  #rize-overall-preview .rize-caption { color: var(--app-secondary); font-size: 12px; }
+
+  #rize-overall-preview .rize-summary {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    align-items: center;
+    padding: 13px 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #rize-overall-preview .rize-rate { display: block; color: var(--app-orange); font-size: 33px; line-height: 1.15; }
+  #rize-overall-preview .rize-goal { border-inline-start: 1px solid var(--app-divider); padding-inline-start: 14px; }
+  #rize-overall-preview .rize-goal strong { display: block; font-size: 26px; line-height: 1.15; }
+
+  #rize-overall-preview .rize-calendar { padding: 6px 4px 11px; }
+  #rize-overall-preview .rize-calendar-header { display: flex; justify-content: space-between; align-items: center; }
+  #rize-overall-preview button { border: 0; background: transparent; color: inherit; font: inherit; }
+  #rize-overall-preview button:focus-visible { outline: 2px solid var(--app-orange); outline-offset: -2px; }
+  #rize-overall-preview .rize-arrow { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
+  #rize-overall-preview .rize-arrow:disabled { opacity: .4; }
+  #rize-overall-preview .rize-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+  #rize-overall-preview .rize-weekdays { padding-bottom: 3px; color: var(--app-secondary); font-size: 12px; }
+  #rize-overall-preview .rize-day { display: grid; place-items: center; min-height: 44px; border-radius: 10px; padding: 0; }
+  #rize-overall-preview .rize-day[aria-pressed="true"] { background: #503824; }
+  #rize-overall-preview .rize-day:disabled { color: #90919a; }
+  #rize-overall-preview .rize-day[aria-current="date"] .rize-date { color: var(--app-orange); font-weight: 700; }
+
+  #rize-overall-preview .rize-ring {
+    display: inline-grid;
+    place-items: center;
+    width: 31px;
+    height: 31px;
+    border-radius: 50%;
+    background: conic-gradient(var(--app-progress) var(--fill, 0%), var(--app-track) 0);
+  }
+
+  #rize-overall-preview .rize-ring .rize-date {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--app-card);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #rize-overall-preview .rize-rest-date { display: grid; place-content: center; line-height: 1; }
+  #rize-overall-preview .rize-rest { color: var(--app-secondary); font-size: 14px; font-style: normal; line-height: 1; }
+  #rize-overall-preview .rize-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 14px; margin-top: 7px; }
+  #rize-overall-preview .rize-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  #rize-overall-preview .rize-legend .rize-ring { width: 11px; height: 11px; }
+  #rize-overall-preview .rize-legend .rize-ring::after { content: ''; width: 7px; height: 7px; background: var(--app-card); border-radius: 50%; }
+
+  #rize-overall-preview .rize-detail { padding: 13px 16px; }
+  #rize-overall-preview .rize-detail-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  #rize-overall-preview .rize-count { color: var(--app-orange); font-size: 12px; font-weight: 600; }
+  #rize-overall-preview .rize-group { margin-top: 8px; }
+  #rize-overall-preview .rize-group + .rize-group { padding-top: 7px; border-top: 1px solid var(--app-divider); }
+  #rize-overall-preview .rize-group ul { list-style: none; padding: 0; }
+  #rize-overall-preview .rize-group li { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+  #rize-overall-preview .rize-status { width: 15px; color: var(--app-secondary); text-align: center; }
+  #rize-overall-preview .rize-status.rize-done { color: var(--app-green); }
+
+  #rize-overall-preview .rize-nav { display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 0; background: var(--app-card); }
+  #rize-overall-preview .rize-nav span { display: grid; justify-items: center; gap: 4px; color: var(--app-secondary); font-size: 12px; }
+  #rize-overall-preview .rize-nav svg { width: 19px; height: 19px; }
+  #rize-overall-preview .rize-nav [aria-current] { color: var(--app-text); font-weight: 600; }
+  #rize-overall-preview .rize-nav [aria-current] svg { color: var(--app-orange); }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('rize-overall-preview');
+  const find = (selector) => root.querySelector(selector);
+  const calendar = find('[data-calendar-days]');
+  const previous = find('[data-previous]');
+  const next = find('[data-next]');
+  const habits = ['Read 10 pages', 'Go for a walk', 'Drink 2 L of water', 'Stretch'];
+  const today = 28;
+  // Each sample day lists completed habit indexes. A dash is a rest day and x means none done.
+  const months = [
+    { date: new Date(2026, 9, 1), days: '01 012 0123 12 023 - 012 0123 01 023 0 0123 - 012 03 1 0123 013 012 - 0123 23 013 123 013 0123 - 12 0123 01 012' },
+    { date: new Date(2026, 10, 1), days: '- 0123 012 023 0123 01 012 - 0123 012 13 0123 012 0123 - 023 0123 01 012 0123 0123 - 0123 12 x 0123 013 012' },
+  ].map(({ date, days }) => ({ date, days: days.split(' ').map((day) => day === 'x' ? '' : day) }));
+  const monthFormat = new Intl.DateTimeFormat('en-NZ', { month: 'long', year: 'numeric' });
+  const dayFormat = new Intl.DateTimeFormat('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
+  const fullDateFormat = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'full' });
+  let monthIndex = months.length - 1;
+  let selectedDay = today;
+
+  function selectDay(day) {
+    selectedDay = day;
+    calendar.querySelectorAll('[data-day]').forEach((button) => {
+      button.setAttribute('aria-pressed', Number(button.dataset.day) === day);
+    });
+
+    const { date, days } = months[monthIndex];
+    const sample = days[day - 1];
+    const dayLabel = dayFormat.format(new Date(date.getFullYear(), date.getMonth(), day));
+    const isToday = monthIndex === months.length - 1 && day === today;
+    find('[data-day-heading]').textContent = isToday ? `Today · ${dayLabel}` : dayLabel;
+
+    const breakdown = find('[data-day-habits]');
+    if (sample === '-') {
+      find('[data-day-count]').textContent = '';
+      breakdown.innerHTML = '<p class="rize-caption">No habits were due on this day.</p>';
+      return;
+    }
+
+    const done = habits.filter((_, index) => sample.includes(index));
+    const remaining = habits.filter((_, index) => !sample.includes(index));
+    find('[data-day-count]').textContent = `${done.length} of ${habits.length} done`;
+    breakdown.innerHTML = habitGroup('Done', done, true) + habitGroup(isToday ? 'Still to do' : 'Missed', remaining, false);
+  }
+
+  function habitGroup(label, names, isDone) {
+    if (!names.length) return '';
+    const rows = names.map((name) => `<li><span class="rize-status${isDone ? ' rize-done' : ''}" aria-hidden="true">${isDone ? '✓' : '○'}</span>${name}</li>`);
+    return `<div class="rize-group"><h3>${label}</h3><ul>${rows.join('')}</ul></div>`;
+  }
+
+  function showMonth(index) {
+    monthIndex = index;
+    const { date, days } = months[index];
+    const isCurrentMonth = index === months.length - 1;
+    const scheduledDays = days.filter((day) => day !== '-');
+    const completed = scheduledDays.reduce((sum, day) => sum + day.length, 0);
+    const scheduled = scheduledDays.length * habits.length;
+    find('[data-rate]').textContent = `${Math.round(100 * completed / scheduled)}%`;
+    find('[data-month-total]').textContent = `${completed} of ${scheduled} check-ins done`;
+    find('[data-perfect-days]').textContent = scheduledDays.filter((day) => day.length === habits.length).length;
+    find('#rize-month-heading').textContent = monthFormat.format(date);
+    previous.disabled = index === 0;
+    next.disabled = isCurrentMonth;
+
+    const offset = (date.getDay() + 6) % 7;
+    const dayCount = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    const dayButtons = Array.from({ length: dayCount }, (_, position) => {
+      const day = position + 1;
+      const sample = days[position];
+      if (sample === undefined) return `<button type="button" class="rize-day" disabled>${day}</button>`;
+
+      const dateLabel = fullDateFormat.format(new Date(date.getFullYear(), date.getMonth(), day));
+      const completed = sample.length;
+      const status = sample === '-' ? 'No habits due' : `${completed} of ${habits.length} habits done`;
+      const currentDate = isCurrentMonth && day === today ? ' aria-current="date"' : '';
+      const mark = sample === '-'
+        ? `<span class="rize-rest-date"><span class="rize-date">${day}</span><span class="rize-rest">−</span></span>`
+        : `<span class="rize-ring" style="--fill:${100 * completed / habits.length}%"><span class="rize-date">${day}</span></span>`;
+      return `<button type="button" class="rize-day cursor-interaction" data-day="${day}" aria-label="${dateLabel}, ${status}"${currentDate}>${mark}</button>`;
+    });
+    calendar.innerHTML = '<span aria-hidden="true"></span>'.repeat(offset) + dayButtons.join('');
+    selectDay(isCurrentMonth ? today : days.length);
+  }
+
+  calendar.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-day]');
+    if (button) selectDay(Number(button.dataset.day));
+  });
+  previous.addEventListener('click', () => showMonth(monthIndex - 1));
+  next.addEventListener('click', () => showMonth(monthIndex + 1));
+  showMonth(monthIndex);
+})();
+</script>

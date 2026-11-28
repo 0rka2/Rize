@@ -2,29 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../domain/habit.dart';
 import '../theme/app_colors.dart';
-import 'habit_icons.dart';
 
-typedef DayCompletion = ({int completed, int active});
+class DayCompletion {
+  const DayCompletion({required this.done, required this.remaining});
+
+  final List<Habit> done;
+  final List<Habit> remaining;
+
+  int get completed => done.length;
+  int get active => completed + remaining.length;
+}
 
 class OverallScreen extends StatefulWidget {
   const OverallScreen({
-    required this.habits,
     required this.today,
     required this.isLoading,
-    required this.isActiveOn,
     required this.completionBetween,
-    required this.onOpenHabit,
+    required this.buildHabitCard,
     this.storageMessage,
     super.key,
   });
 
-  final List<Habit> habits;
   final DateTime today;
   final bool isLoading;
-  final bool Function(Habit habit, DateTime day) isActiveOn;
   final Map<DateTime, DayCompletion> Function(DateTime start, DateTime end)
   completionBetween;
-  final ValueChanged<Habit> onOpenHabit;
+  final Widget Function(Habit habit, DateTime day) buildHabitCard;
   final Widget? storageMessage;
 
   @override
@@ -32,33 +35,37 @@ class OverallScreen extends StatefulWidget {
 }
 
 class _OverallScreenState extends State<OverallScreen> {
-  DateTime? _selectedMonth;
-
-  Map<DateTime, DayCompletion> _monthCompletion(DateTime month) {
-    final lastDay = DateTime(month.year, month.month + 1, 0);
-    final end = lastDay.isAfter(widget.today) ? widget.today : lastDay;
-    return widget.completionBetween(month, end);
-  }
+  DateTime? _selectedDay;
 
   @override
   Widget build(BuildContext context) {
     final today = widget.today;
     final currentMonth = DateTime(today.year, today.month);
-    final month = _selectedMonth ?? currentMonth;
-    final completion = _monthCompletion(month);
-    final doneToday = widget.habits.where(
-      (habit) => widget.isActiveOn(habit, today) && habit.isCompleteOn(today),
-    );
+    final selectedDay = _selectedDay ?? today;
+    final month = DateTime(selectedDay.year, selectedDay.month);
+    final isCurrentMonth = month == currentMonth;
+    final end =
+        isCurrentMonth ? today : DateTime(month.year, month.month + 1, 0);
+    final completion =
+        widget.isLoading
+            ? const <DateTime, DayCompletion>{}
+            : widget.completionBetween(month, end);
+
+    void selectDay(DateTime day) {
+      setState(() => _selectedDay = day == today ? null : day);
+    }
 
     void changeMonth(int offset) {
       final next = DateTime(month.year, month.month + offset);
-      setState(() => _selectedMonth = next == currentMonth ? null : next);
+      selectDay(
+        next == currentMonth ? today : DateTime(next.year, next.month + 1, 0),
+      );
     }
 
     return ListView(
       primary: false,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
       children: [
         Text(
           'Overall',
@@ -73,45 +80,23 @@ class _OverallScreenState extends State<OverallScreen> {
         if (widget.isLoading)
           const Center(child: CircularProgressIndicator())
         else ...[
+          _MonthlySummary(completion: completion),
+          const SizedBox(height: 10),
           _MonthCalendar(
             month: month,
             today: today,
+            selectedDay: selectedDay,
             completion: completion,
+            onSelectDay: selectDay,
             onPrevious: () => changeMonth(-1),
-            onNext: month.isBefore(currentMonth) ? () => changeMonth(1) : null,
+            onNext: isCurrentMonth ? null : () => changeMonth(1),
           ),
-          const SizedBox(height: 12),
-          _MonthlySummary(completion: completion),
-          const SizedBox(height: 12),
-          _OverallCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Done Today',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (doneToday.isEmpty)
-                  const Text(
-                    'No completed habits today.',
-                    style: TextStyle(color: AppColors.coolGrey),
-                  ),
-                for (final habit in doneToday)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      habitIcon(habit.icon),
-                      color: Color(habit.colorValue),
-                    ),
-                    title: Text(habit.name),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => widget.onOpenHabit(habit),
-                  ),
-              ],
-            ),
+          const SizedBox(height: 10),
+          _DayBreakdown(
+            day: selectedDay,
+            isToday: selectedDay == today,
+            completion: completion[selectedDay],
+            buildHabitCard: widget.buildHabitCard,
           ),
         ],
       ],
@@ -123,14 +108,18 @@ class _MonthCalendar extends StatelessWidget {
   const _MonthCalendar({
     required this.month,
     required this.today,
+    required this.selectedDay,
     required this.completion,
+    required this.onSelectDay,
     required this.onPrevious,
     required this.onNext,
   });
 
   final DateTime month;
   final DateTime today;
+  final DateTime selectedDay;
   final Map<DateTime, DayCompletion> completion;
+  final ValueChanged<DateTime> onSelectDay;
   final VoidCallback onPrevious;
   final VoidCallback? onNext;
 
@@ -143,6 +132,7 @@ class _MonthCalendar extends StatelessWidget {
         (weekOffset + DateUtils.getDaysInMonth(month.year, month.month) + 6) ~/
         7;
     return _OverallCard(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
       child: Column(
         children: [
           Row(
@@ -194,11 +184,15 @@ class _MonthCalendar extends StatelessWidget {
                       ),
                       month: month,
                       today: today,
+                      selectedDay: selectedDay,
                       completion: completion,
+                      onSelectDay: onSelectDay,
                     ),
                   ),
               ],
             ),
+          const SizedBox(height: 8),
+          const _CalendarLegend(),
         ],
       ),
     );
@@ -210,66 +204,150 @@ class _CalendarDay extends StatelessWidget {
     required this.day,
     required this.month,
     required this.today,
+    required this.selectedDay,
     required this.completion,
+    required this.onSelectDay,
   });
 
   final DateTime day;
   final DateTime month;
   final DateTime today;
+  final DateTime selectedDay;
   final Map<DateTime, DayCompletion> completion;
+  final ValueChanged<DateTime> onSelectDay;
 
   @override
   Widget build(BuildContext context) {
+    if (day.month != month.month) return const SizedBox(height: 44);
+
     final dates = MaterialLocalizations.of(context);
     final result = completion[day];
-    final progress = result == null ? 0.0 : result.completed / result.active;
-    final inMonth = day.month == month.month;
-    final isToday = day == today && inMonth;
-    final color =
-        isToday
-            ? AppColors.burntOrange
-            : inMonth && !day.isAfter(today)
-            ? AppColors.offWhite
-            : AppColors.coolGrey;
+    final isToday = day == today;
+    final isFuture = day.isAfter(today);
+    final isSelected = day == selectedDay;
     final dateLabel = dates.formatFullDate(day);
+    final dayNumber = Text(
+      dates.formatDecimal(day.day),
+      style: TextStyle(
+        color: isToday ? AppColors.burntOrange : null,
+        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+      ),
+    );
+
+    if (isFuture) {
+      return SizedBox(
+        height: 44,
+        child: Center(
+          child: Semantics(
+            excludeSemantics: true,
+            label: dateLabel,
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(color: AppColors.coolGrey),
+              child: dayNumber,
+            ),
+          ),
+        ),
+      );
+    }
+
+    void select() => onSelectDay(day);
 
     return Semantics(
+      button: true,
+      selected: isSelected,
+      onTap: select,
       excludeSemantics: true,
       label:
           result == null
-              ? dateLabel
+              ? '$dateLabel, no habits due'
               : '$dateLabel, ${result.completed} of ${result.active} habits done',
-      child: SizedBox(
-        height: 40,
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox.square(
-              dimension: 32,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _CompletionRing(
-                    value: progress,
-                    strokeWidth: 2,
-                    trackColor: AppColors.burntOrange.withValues(
-                      alpha: result != null || isToday ? 0.28 : 0.08,
-                    ),
-                  ),
-                  Center(
-                    child: Text(
-                      dates.formatDecimal(day.day),
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
+      child: Ink(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color:
+              isSelected ? AppColors.burntOrange.withValues(alpha: 0.19) : null,
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: select,
+          child: SizedBox(
+            height: 44,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child:
+                    result == null
+                        ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [dayNumber, const _NoHabitsMark()],
+                        )
+                        : SizedBox.square(
+                          dimension: 34,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _CompletionRing(
+                                value: result.completed / result.active,
+                              ),
+                              Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: dayNumber,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoHabitsMark extends StatelessWidget {
+  const _NoHabitsMark();
+
+  @override
+  Widget build(BuildContext context) =>
+      const Icon(Icons.remove_rounded, size: 12, color: AppColors.coolGrey);
+}
+
+class _CalendarLegend extends StatelessWidget {
+  const _CalendarLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: AppColors.coolGrey, fontSize: 12),
+        child: Wrap(
+          spacing: 14,
+          runSpacing: 4,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final (value, label) in [
+              (1.0, 'All done'),
+              (0.0, 'None done'),
+              (null, 'None due'),
+            ])
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (value == null)
+                    const _NoHabitsMark()
+                  else
+                    SizedBox.square(
+                      dimension: 11,
+                      child: _CompletionRing(value: value),
+                    ),
+                  const SizedBox(width: 5),
+                  Text(label),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -286,192 +364,209 @@ class _MonthlySummary extends StatelessWidget {
     var completed = 0;
     var active = 0;
     var perfectDays = 0;
-    var streak = 0;
-    var bestStreak = 0;
-    DateTime? previousPerfectDay;
-    for (final entry in completion.entries) {
-      final result = entry.value;
+    for (final result in completion.values) {
       completed += result.completed;
       active += result.active;
-      if (result.completed == result.active) {
-        perfectDays++;
-        streak =
-            shiftHabitDay(entry.key, -1) == previousPerfectDay ? streak + 1 : 1;
-        if (streak > bestStreak) bestStreak = streak;
-        previousPerfectDay = entry.key;
-      }
+      if (result.remaining.isEmpty) perfectDays++;
     }
-    final rate = active == 0 ? 0.0 : completed / active;
-    final dailyAverage =
-        completion.isEmpty ? 0.0 : completed / completion.length;
 
+    final theme = Theme.of(context).textTheme;
+    final caption = theme.bodySmall?.copyWith(color: AppColors.coolGrey);
     return _OverallCard(
-      child: Column(
+      child: Row(
         children: [
-          SizedBox.square(
-            dimension: 142,
-            child: Stack(
-              fit: StackFit.expand,
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _CompletionRing(
-                  value: rate,
-                  strokeWidth: 10,
-                  trackColor: AppColors.burntOrange.withValues(alpha: 0.18),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(15),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      children: [
-                        Text(
-                          active == 0 ? '—' : '${(rate * 100).round()}%',
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const Text(
-                          'Monthly Rate',
-                          style: TextStyle(color: AppColors.coolGrey),
-                        ),
-                      ],
-                    ),
+                Text('Month completion', style: caption),
+                Text(
+                  active == 0 ? '—' : '${(100 * completed / active).round()}%',
+                  style: theme.headlineMedium?.copyWith(
+                    color: AppColors.burntOrange,
+                    fontWeight: FontWeight.w800,
                   ),
+                ),
+                Text(
+                  active == 0
+                      ? 'No habit activity this month'
+                      : '$completed of $active habit-days complete',
+                  style: caption,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            active == 0
-                ? 'No habit activity this month'
-                : '$completed of $active habit-days complete',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.coolGrey),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SummaryStat(
-                icon: Icons.local_fire_department_rounded,
-                color: AppColors.burntOrange,
-                label: 'Best Streak',
-                value: '$bestStreak ${bestStreak == 1 ? 'day' : 'days'}',
+          Expanded(
+            flex: 2,
+            child: Container(
+              decoration: BoxDecoration(
+                border: BorderDirectional(
+                  start: BorderSide(
+                    color: AppColors.coolGrey.withValues(alpha: 0.3),
+                  ),
+                ),
               ),
-              _SummaryStat(
-                icon: Icons.event_available_rounded,
-                color: Colors.lightBlueAccent,
-                label: 'Perfect Days',
-                value: '$perfectDays',
+              padding: const EdgeInsetsDirectional.only(start: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$perfectDays',
+                    style: theme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text('Days you hit every goal', style: caption),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SummaryStat(
-                icon: Icons.task_alt_rounded,
-                color: AppColors.successGreen,
-                label: 'Habits Done',
-                value: '$completed',
-              ),
-              _SummaryStat(
-                icon: Icons.insights_rounded,
-                color: Colors.purpleAccent.shade100,
-                label: 'Daily Average',
-                value: dailyAverage.toStringAsFixed(1),
-              ),
-            ],
+            ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _DayBreakdown extends StatelessWidget {
+  const _DayBreakdown({
+    required this.day,
+    required this.isToday,
+    required this.completion,
+    required this.buildHabitCard,
+  });
+
+  final DateTime day;
+  final bool isToday;
+  final DayCompletion? completion;
+  final Widget Function(Habit habit, DateTime day) buildHabitCard;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = MaterialLocalizations.of(context).formatMediumDate(day);
+    final result = completion;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        isToday ? 'Today · $date' : date,
+                        style: theme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (result != null) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${result.completed} of ${result.active} done',
+                          textAlign: TextAlign.end,
+                          style: theme.labelLarge?.copyWith(
+                            color: AppColors.burntOrange,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (result == null) ...[
+                const SizedBox(height: 4),
+                const Text(
+                  'No habits were due on this day.',
+                  style: TextStyle(color: AppColors.coolGrey),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (result != null) ...[
+          Divider(
+            height: 12,
+            indent: 4,
+            endIndent: 4,
+            color: AppColors.coolGrey.withValues(alpha: 0.2),
+          ),
+          if (result.done.isNotEmpty) ..._habitCards('Done', result.done),
+          if (result.remaining.isNotEmpty)
+            ..._habitCards(
+              isToday ? 'Still to do' : 'Missed',
+              result.remaining,
+            ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _habitCards(String label, List<Habit> habits) {
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+        child: Semantics(
+          header: true,
+          child: Text(label, style: const TextStyle(color: AppColors.coolGrey)),
+        ),
+      ),
+      for (final habit in habits)
+        Padding(
+          key: ValueKey(habit.id),
+          padding: const EdgeInsets.only(top: 8),
+          child: buildHabitCard(habit, day),
+        ),
+    ];
   }
 }
 
 class _CompletionRing extends StatelessWidget {
-  const _CompletionRing({
-    required this.value,
-    required this.strokeWidth,
-    required this.trackColor,
-  });
+  const _CompletionRing({required this.value});
 
   final double value;
-  final double strokeWidth;
-  final Color trackColor;
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: CircularProgressIndicator(
-        value: value,
-        color: AppColors.burntOrange,
-        backgroundColor: trackColor,
-        strokeWidth: strokeWidth,
-        strokeAlign: CircularProgressIndicator.strokeAlignInside,
-        strokeCap: StrokeCap.round,
-        trackGap: 0,
-        padding: EdgeInsets.zero,
-      ),
-    );
-  }
-}
-
-class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({
-    required this.icon,
-    required this.color,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          CircleAvatar(
-            radius: 17,
-            backgroundColor: color.withValues(alpha: 0.14),
-            foregroundColor: color,
-            child: Icon(icon, size: 18),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.coolGrey),
-          ),
-        ],
-      ),
+    return CircularProgressIndicator(
+      value: value,
+      color: AppColors.burntOrange,
+      backgroundColor: AppColors.coolGrey.withValues(alpha: 0.42),
+      strokeWidth: 2.5,
+      strokeAlign: CircularProgressIndicator.strokeAlignInside,
+      strokeCap: StrokeCap.round,
+      trackGap: 0,
+      padding: EdgeInsets.zero,
     );
   }
 }
 
 class _OverallCard extends StatelessWidget {
-  const _OverallCard({required this.child});
+  const _OverallCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
 
   final Widget child;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.charcoalGrey,
       borderRadius: BorderRadius.circular(20),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
+      child: Padding(padding: padding, child: child),
     );
   }
 }

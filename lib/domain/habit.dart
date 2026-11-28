@@ -135,6 +135,11 @@ class Habit {
   double get dailyTrackingThreshold =>
       type == HabitType.quit ? quitLimit : target;
 
+  bool canQuickAddOn(DateTime day) =>
+      trackingMode != TrackingMode.yesNo &&
+      tapAction == TapAction.addOne &&
+      countOn(day) < dailyTrackingThreshold;
+
   bool get hasQuitLimit => trackingMode != TrackingMode.yesNo && quitLimit > 0;
 
   bool meetsQuitLimit(num count) =>
