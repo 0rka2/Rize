@@ -501,14 +501,13 @@ void main() {
     final cardSurface =
         find.descendant(of: walkCard, matching: find.byType(Material)).first;
     expect(tester.getSize(cardSurface).height, lessThan(70));
-    expect(
-      find.descendant(of: walkCard, matching: find.byIcon(Icons.check_rounded)),
-      findsOneWidget,
-    );
     final save = find.byKey(const Key('tracking-save'));
     final logWalk = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Log Walk',
     );
+    Finder walkLogIcon(IconData icon) =>
+        find.descendant(of: logWalk, matching: find.byIcon(icon));
+    expect(walkLogIcon(Icons.add_rounded), findsOneWidget);
     final checkSurface = find.descendant(
       of: logWalk,
       matching: find.byWidgetPredicate(
@@ -520,10 +519,8 @@ void main() {
     final color = Color(repository.habits.first.colorValue);
     ButtonStyle logStyle() => tester.widget<IconButton>(logWalk).style!;
     expect(logStyle().shape!.resolve({}), isA<CircleBorder>());
-    expect(
-      logStyle().backgroundColor!.resolve({}),
-      color.withValues(alpha: 0.2),
-    );
+    expect(logStyle().backgroundColor!.resolve({}), Colors.transparent);
+    expect(logStyle().side!.resolve({}), BorderSide(color: color));
     await _tapCategoryControl(tester, logWalk);
     expect(save, findsOneWidget);
     await _tapCategoryControl(tester, find.text('Done'));
@@ -539,13 +536,16 @@ void main() {
     await _tapCategoryControl(tester, save);
     expect(repository.habits.first.countOn(today), 1);
     expect(find.text('1 of 2 done'), findsOneWidget);
+    expect(walkLogIcon(Icons.check_rounded), findsOneWidget);
     expect(logStyle().backgroundColor!.resolve({}), color);
+    expect(logStyle().side!.resolve({}), BorderSide.none);
     expect(_overallCompletion(today, '1 of 2 habits done'), findsOneWidget);
     await _tapCategoryControl(tester, find.byTooltip('Log Walk'));
     await _tapCategoryControl(tester, find.text('Not done'));
     await _tapCategoryControl(tester, save);
     expect(repository.habits.first.countOn(today), 0);
     expect(find.text('0 of 2 done'), findsOneWidget);
+    expect(walkLogIcon(Icons.add_rounded), findsOneWidget);
 
     await _tapCategoryControl(tester, find.byTooltip('Log Read'));
     expect(find.byKey(const Key('tracking-count')), findsOneWidget);
@@ -554,6 +554,13 @@ void main() {
     await _tapCategoryControl(tester, save);
     expect(find.text('1 / 2 pages today'), findsOneWidget);
     expect(repository.habits.last.countOn(today), 1);
+    expect(
+      find.descendant(
+        of: find.byTooltip('Log Read'),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsOneWidget,
+    );
 
     await _tapCategoryControl(tester, find.text('Read'));
     expect(find.byType(HabitDetailScreen), findsOneWidget);
@@ -2887,23 +2894,17 @@ void main() {
     final trackButton = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Track today',
     );
-    expect(
-      tester.widget<IconButton>(trackButton).style!.shape!.resolve({}),
-      isA<CircleBorder>(),
-    );
-    double fillOpacity() =>
-        tester
-            .widget<IconButton>(trackButton)
-            .style!
-            .backgroundColor!
-            .resolve({})!
-            .a;
-    expect(fillOpacity(), closeTo(0.84, 0.001));
+    IconButton button() => tester.widget<IconButton>(trackButton);
+    Color? buttonFill() => button().style!.backgroundColor!.resolve({});
+    expect(button().style!.shape!.resolve({}), isA<CircleBorder>());
+    expect(buttonFill(), Colors.transparent);
+    expect((button().icon as Icon).icon, Icons.add_rounded);
 
     await tester.tap(find.byTooltip('Track today'));
     await tester.pumpAndSettle();
     expect(repository.habits.single.countOn(today), 5);
-    expect(fillOpacity(), 1);
+    expect(buttonFill(), Color(repository.habits.single.colorValue));
+    expect((button().icon as Icon).icon, Icons.check_rounded);
     expect(find.byKey(const Key('tracking-count')), findsNothing);
 
     await tester.tap(find.byTooltip('Track today'));
@@ -3751,6 +3752,13 @@ void main() {
             .value;
     final track = find.byTooltip('Track today');
     final input = find.byKey(const Key('tracking-count'));
+    const quitRed = Color(0xFFFF6B70);
+    Finder counter(String count) =>
+        find.descendant(of: track, matching: find.text(count));
+    final checkmark = find.descendant(
+      of: track,
+      matching: find.byIcon(Icons.check_rounded),
+    );
     ButtonStyle trackStyle() =>
         tester
             .widget<IconButton>(
@@ -3761,17 +3769,20 @@ void main() {
             )
             .style!;
     Color? buttonFill() => trackStyle().backgroundColor?.resolve({});
-    Color? checkColor() => trackStyle().foregroundColor?.resolve({});
+    Color? buttonForeground() => trackStyle().foregroundColor?.resolve({});
 
-    expect(buttonFill(), AppColors.burntOrange);
-    expect(checkColor(), AppColors.carbon);
+    expect(buttonFill(), quitRed);
+    expect(buttonForeground(), AppColors.carbon);
+    expect(checkmark, findsOneWidget);
     expect(find.text('Under limit · 0 / 5 times today'), findsOneWidget);
     expect(dailyBarValue(), 1);
     for (var i = 0; i < 2; i++) {
       await tester.tap(track);
     }
     await tester.pumpAndSettle();
-    expect(buttonFill()!.a, closeTo(0.68, 0.001));
+    expect(checkmark, findsNothing);
+    expect(counter('2'), findsOneWidget);
+    expect(buttonFill(), quitRed);
     expect(find.text('Under limit · 2 / 5 times today'), findsOneWidget);
     expect(dailyBarValue(), closeTo(0.6, 0.001));
     for (var i = 0; i < 2; i++) {
@@ -3782,8 +3793,9 @@ void main() {
     expect(repository.habits.single.countOn(today), 4);
     expect(repository.habits.single.isCompleteOn(today), isTrue);
     expect(dailyBarValue(), closeTo(0.2, 0.001));
-    expect(buttonFill()!.a, closeTo(0.36, 0.001));
-    expect(checkColor(), AppColors.burntOrange);
+    expect(buttonFill(), quitRed);
+    expect(buttonForeground(), AppColors.carbon);
+    expect(counter('4'), findsOneWidget);
 
     await tester.tap(find.text('Limit soda'));
     await tester.pumpAndSettle();
@@ -3805,8 +3817,11 @@ void main() {
     expect(repository.habits.single.isCompleteOn(today), isFalse);
     expect(find.text('Limit reached · 5 / 5 times today'), findsOneWidget);
     expect(dailyBarValue(), 0);
-    expect(buttonFill(), AppColors.burntOrange.withValues(alpha: 0.2));
-    expect(checkColor(), AppColors.burntOrange);
+    expect(buttonFill(), Colors.transparent);
+    expect(buttonForeground(), quitRed);
+    expect(trackStyle().side!.resolve({}), const BorderSide(color: quitRed));
+    expect(counter('5'), findsOneWidget);
+    expect(checkmark, findsNothing);
     await tester.tap(find.text('Limit soda'));
     await tester.pumpAndSettle();
     expect(find.text('0 days'), findsOneWidget);
@@ -3847,6 +3862,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tracking-save')));
     await tester.pumpAndSettle();
     expect(repository.habits.single.countOn(today), 4);
+    expect(counter('4'), findsOneWidget);
 
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();

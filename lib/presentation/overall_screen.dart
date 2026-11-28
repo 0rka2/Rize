@@ -464,7 +464,7 @@ class _DayBreakdown extends StatelessWidget {
                       flex: 3,
                       child: Text(
                         isToday ? 'Today · $date' : date,
-                        style: theme.titleMedium?.copyWith(
+                        style: theme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),

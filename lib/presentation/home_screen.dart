@@ -1447,6 +1447,8 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
 }
 
 class _HabitCard extends StatelessWidget {
+  static const _quitTrackingColor = Color(0xFFFF6B70);
+
   const _HabitCard({
     required this.habit,
     required this.day,
@@ -1505,12 +1507,19 @@ class _HabitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Color(habit.colorValue);
+    final isQuit = habit.type == HabitType.quit;
+    final trackingColor = isQuit ? _quitTrackingColor : color;
     final complete = habit.isCompleteOn(day);
     final amount = habit.countOn(day);
+    final showQuitCount = isQuit && amount > 0;
     final threshold = habit.dailyTrackingThreshold;
     final fillStrength = habit.dailyProgressOn(day);
     final cornerRadius = BorderRadius.circular(compact ? 14 : 22);
     final checkIn = compact ? onEditLog : onTrack;
+    final outlineColor =
+        checkIn == null
+            ? AppColors.coolGrey.withValues(alpha: 0.38)
+            : trackingColor;
     return Material(
       color: AppColors.charcoalGrey,
       borderRadius: cornerRadius,
@@ -1573,7 +1582,7 @@ class _HabitCard extends StatelessWidget {
                     SizedBox.square(
                       dimension: 54,
                       child: GestureDetector(
-                        // A disabled check button should not open habit details.
+                        // A disabled tracking button should not open habit details.
                         onTap: checkIn == null ? () {} : null,
                         behavior: HitTestBehavior.opaque,
                         excludeFromSemantics: true,
@@ -1585,14 +1594,36 @@ class _HabitCard extends StatelessWidget {
                           onPressed: checkIn,
                           onLongPress: compact ? null : onEditLog,
                           style: IconButton.styleFrom(
-                            backgroundColor: color.withValues(
-                              alpha: 0.2 + 0.8 * fillStrength,
-                            ),
+                            backgroundColor:
+                                complete ? trackingColor : Colors.transparent,
+                            disabledBackgroundColor:
+                                complete ? null : Colors.transparent,
                             foregroundColor:
-                                fillStrength >= 0.5 ? AppColors.carbon : color,
+                                complete ? AppColors.carbon : trackingColor,
+                            side:
+                                complete
+                                    ? BorderSide.none
+                                    : BorderSide(color: outlineColor),
                             shape: const CircleBorder(),
                           ),
-                          icon: const Icon(Icons.check_rounded, size: 30),
+                          icon:
+                              showQuitCount
+                                  ? FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _formatCount(amount),
+                                      style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  )
+                                  : Icon(
+                                    isQuit || complete
+                                        ? Icons.check_rounded
+                                        : Icons.add_rounded,
+                                    size: 30,
+                                  ),
                         ),
                       ),
                     ),
