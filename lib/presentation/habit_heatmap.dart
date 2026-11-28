@@ -10,7 +10,6 @@ class HabitHeatmap extends StatefulWidget {
     required this.endDate,
     this.showMonthLabels = true,
     this.showWeekdayLabels = true,
-    this.selectedDay,
     this.noteDays = const {},
     this.onSelectDay,
     this.scrollable = false,
@@ -22,7 +21,6 @@ class HabitHeatmap extends StatefulWidget {
   final DateTime endDate;
   final bool showMonthLabels;
   final bool showWeekdayLabels;
-  final DateTime? selectedDay;
   final Set<String> noteDays;
   final ValueChanged<DateTime>? onSelectDay;
   final bool scrollable;
@@ -66,7 +64,6 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
     final habit = widget.habit;
     final showMonthLabels = widget.showMonthLabels;
     final showWeekdayLabels = widget.showWeekdayLabels;
-    final selectedDay = widget.selectedDay;
     final noteDays = widget.noteDays;
     final onSelectDay = widget.onSelectDay;
     final start = DateTime(
@@ -96,6 +93,7 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
     const gap = 3.0;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final repeatMarks = habit.repeatMarks(start, end, today: today);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -161,7 +159,7 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                       endDate: end,
                       today: today,
                       habit: habit,
-                      selectedDay: selectedDay,
+                      repeatMarks: repeatMarks,
                       hasNote: noteDays.contains(
                         dayKey(
                           DateTime(
@@ -308,7 +306,7 @@ class _HeatmapDay extends StatelessWidget {
     required this.endDate,
     required this.today,
     required this.habit,
-    required this.selectedDay,
+    required this.repeatMarks,
     required this.hasNote,
     required this.color,
     required this.size,
@@ -320,7 +318,7 @@ class _HeatmapDay extends StatelessWidget {
   final DateTime endDate;
   final DateTime today;
   final Habit habit;
-  final DateTime? selectedDay;
+  final Map<String, RepeatMark> repeatMarks;
   final bool hasNote;
   final Color color;
   final double size;
@@ -330,47 +328,43 @@ class _HeatmapDay extends StatelessWidget {
   Widget build(BuildContext context) {
     final inRange = !day.isBefore(startDate) && !day.isAfter(endDate);
     final isFuture = day.isAfter(today);
-    final count = habit.countOn(day);
-    final complete = inRange && !isFuture && habit.isCompleteOn(day);
-    final partial =
-        inRange &&
-        !isFuture &&
-        count > 0 &&
-        !complete &&
-        habit.type != HabitType.quit;
-    final slip =
-        inRange && !isFuture && habit.type == HabitType.quit && count > 0;
-    final selected =
-        inRange && selectedDay != null && dayKey(day) == dayKey(selectedDay!);
+    final progress = inRange && !isFuture ? habit.dailyProgressOn(day) : 0.0;
+    final mark = inRange ? repeatMarks[dayKey(day)] : null;
     final fill =
-        !inRange
-            ? AppColors.carbon
-            : slip
-            ? AppColors.coolGrey
-            : complete
-            ? (habit.type == HabitType.quit ? AppColors.successGreen : color)
-            : partial
-            ? color.withValues(alpha: 0.48)
+        progress > 0
+            ? color.withValues(alpha: progress)
+            : mark == RepeatMark.filled
+            ? color.withValues(alpha: 0.18)
             : AppColors.carbon;
 
     final cell = Container(
       key: inRange ? ValueKey('habit-heatmap-${dayKey(day)}') : null,
       width: size,
       height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(size * 0.28),
         border: Border.all(
           color:
-              selected
-                  ? color
-                  : hasNote
+              hasNote
                   ? AppColors.offWhite.withValues(alpha: 0.8)
-                  : (complete || partial || slip)
+                  : progress == 1
                   ? fill
                   : Colors.transparent,
         ),
       ),
+      child:
+          mark == null
+              ? null
+              : Container(
+                width: size * (mark == RepeatMark.filled ? 0.42 : 0.24),
+                height: size * (mark == RepeatMark.filled ? 0.42 : 0.24),
+                decoration: BoxDecoration(
+                  color: mark == RepeatMark.filled ? color : AppColors.coolGrey,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
     );
 
     if (!inRange || onSelectDay == null) return cell;
@@ -388,59 +382,116 @@ class _HeatmapDay extends StatelessWidget {
 class HabitProgressIndicators extends StatelessWidget {
   const HabitProgressIndicators({
     required this.streakLabel,
+    required this.goalTitle,
     required this.goalLabel,
+    required this.goalReached,
+    required this.color,
     super.key,
   });
 
   final String streakLabel;
+  final String goalTitle;
   final String goalLabel;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      _ProgressPill(
-        icon: Icons.local_fire_department_outlined,
-        label: streakLabel,
-        color: Color(0xFFFF7A00),
-      ),
-      _ProgressPill(
-        icon: Icons.track_changes_rounded,
-        label: goalLabel,
-        color: AppColors.coolGrey,
-      ),
-    ],
-  );
-}
-
-class _ProgressPill extends StatelessWidget {
-  const _ProgressPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
+  final bool goalReached;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: AppColors.carbon,
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 6),
-        Text(label, style: Theme.of(context).textTheme.labelLarge),
-      ],
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const spacing = 10.0;
+      final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final minCardWidth = 144 * textScale;
+      final streakCard = _ProgressCard(
+        icon: Icons.local_fire_department_rounded,
+        title: 'Current streak',
+        value: streakLabel,
+        color: AppColors.burntOrange,
+      );
+      final goalCard = _ProgressCard(
+        icon: goalReached ? Icons.check_rounded : Icons.track_changes_rounded,
+        iconLabel: goalReached ? 'Repeat goal reached' : null,
+        title: goalTitle,
+        value: goalLabel,
+        color: color,
+      );
+
+      if (constraints.maxWidth < minCardWidth * 2 + spacing) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing,
+          children: [streakCard, goalCard],
+        );
+      }
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing,
+          children: [Expanded(child: streakCard), Expanded(child: goalCard)],
+        ),
+      );
+    },
   );
+}
+
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.color,
+    this.iconLabel,
+  });
+
+  final IconData icon;
+  final String? iconLabel;
+  final String title;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.charcoalGrey,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: color.withValues(alpha: 0.14),
+            child: Icon(icon, size: 19, color: color, semanticLabel: iconLabel),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  title,
+                  style: textTheme.labelMedium?.copyWith(
+                    color: AppColors.coolGrey,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String _monthLabel(
