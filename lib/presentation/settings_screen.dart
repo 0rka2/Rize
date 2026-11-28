@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 
-const _themeLabels = {
-  ThemeMode.dark: 'Dark',
-  ThemeMode.light: 'Light',
-  ThemeMode.system: 'System',
-};
+import '../l10n/app_language.dart';
+import '../l10n/localized.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     required this.themeMode,
     required this.onChanged,
+    required this.language,
+    required this.onLanguageChanged,
     super.key,
   });
 
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode) onChanged;
+  final AppLanguage language;
+  final Future<void> Function(AppLanguage) onLanguageChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -23,27 +24,40 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSaving = false;
 
-  Future<void> _pickTheme() async {
+  String _themeLabel(ThemeMode mode) => switch (mode) {
+    ThemeMode.dark => l10n(context).darkTheme,
+    ThemeMode.light => l10n(context).lightTheme,
+    ThemeMode.system => l10n(context).systemTheme,
+  };
+
+  Future<void> _pickOption<T>({
+    required String title,
+    required List<T> options,
+    required T selected,
+    required String Function(T) label,
+    required Future<void> Function(T) save,
+    required String errorMessage,
+  }) async {
     if (_isSaving) return;
-    final mode = await showDialog<ThemeMode>(
+    final choice = await showDialog<T>(
       context: context,
       builder:
           (context) => SimpleDialog(
-            title: const Text('Theme'),
+            title: Text(title),
             children: [
-              for (final option in _themeLabels.entries)
+              for (final option in options)
                 Semantics(
-                  selected: option.key == widget.themeMode,
+                  selected: option == selected,
                   child: SimpleDialogOption(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 14,
                     ),
-                    onPressed: () => Navigator.of(context).pop(option.key),
+                    onPressed: () => Navigator.of(context).pop(option),
                     child: Row(
                       children: [
-                        Expanded(child: Text(option.value)),
-                        if (option.key == widget.themeMode)
+                        Expanded(child: Text(label(option))),
+                        if (option == selected)
                           Icon(
                             Icons.check_rounded,
                             size: 20,
@@ -57,15 +71,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
     );
 
-    if (!mounted || mode == null || mode == widget.themeMode) return;
+    if (!mounted || choice == null || choice == selected) return;
     setState(() => _isSaving = true);
     try {
-      await widget.onChanged(mode);
+      await save(choice);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save the theme. Try again.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errorMessage)));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -75,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final strings = l10n(context);
     return SafeArea(
       bottom: false,
       child: Center(
@@ -86,7 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Semantics(
                 header: true,
                 child: Text(
-                  'Settings',
+                  strings.settings,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -95,47 +110,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 28),
               _SettingsSection(
-                title: 'App',
+                title: strings.appSection,
                 children: [
                   _SettingsTile(
-                    title: 'Theme',
+                    title: strings.theme,
                     icon: Icons.palette_outlined,
-                    status: _themeLabels[widget.themeMode]!,
-                    onTap: _isSaving ? null : _pickTheme,
+                    status: _themeLabel(widget.themeMode),
+                    onTap:
+                        _isSaving
+                            ? null
+                            : () => _pickOption(
+                              title: strings.theme,
+                              options: const [
+                                ThemeMode.dark,
+                                ThemeMode.light,
+                                ThemeMode.system,
+                              ],
+                              selected: widget.themeMode,
+                              label: _themeLabel,
+                              save: widget.onChanged,
+                              errorMessage: strings.saveThemeError,
+                            ),
                   ),
-                  const _SettingsTile(
-                    title: 'Habit reminders',
+                  _SettingsTile(
+                    title: strings.habitReminders,
                     icon: Icons.notifications_outlined,
                     accent: Color(0xFF59C4D6),
                   ),
-                  const _SettingsTile(
-                    title: 'Backup & restore',
+                  _SettingsTile(
+                    title: strings.backupRestore,
                     icon: Icons.backup_outlined,
                     accent: Color(0xFF77AAEE),
                   ),
-                  const _SettingsTile(
-                    title: 'Language',
+                  _SettingsTile(
+                    title: strings.language,
                     icon: Icons.translate_rounded,
                     accent: Color(0xFFB09AEF),
+                    status: widget.language.label(strings),
+                    onTap:
+                        _isSaving
+                            ? null
+                            : () => _pickOption(
+                              title: strings.language,
+                              options: AppLanguage.values,
+                              selected: widget.language,
+                              label: (language) => language.label(strings),
+                              save: widget.onLanguageChanged,
+                              errorMessage: strings.saveLanguageError,
+                            ),
                   ),
-                  const _SettingsTile(
-                    title: 'Help',
+                  _SettingsTile(
+                    title: strings.help,
                     icon: Icons.help_outline,
                     accent: Color(0xFFEC91B2),
                   ),
-                  const _SettingsTile(
-                    title: 'Rate the app',
+                  _SettingsTile(
+                    title: strings.rateApp,
                     icon: Icons.star_outline,
                     accent: Color(0xFFE6B75E),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
-              const _SettingsSection(
-                title: 'About',
+              _SettingsSection(
+                title: strings.about,
                 children: [
                   _SettingsTile(
-                    title: 'Visit website',
+                    title: strings.visitWebsite,
                     icon: Icons.language_outlined,
                     accent: Color(0xFF65CCA3),
                   ),
@@ -207,14 +248,14 @@ class _SettingsTile extends StatelessWidget {
     required this.title,
     required this.icon,
     this.accent,
-    this.status = 'Coming soon',
+    this.status,
     this.onTap,
   });
 
   final String title;
   final IconData icon;
   final Color? accent;
-  final String status;
+  final String? status;
   final VoidCallback? onTap;
 
   @override
@@ -227,7 +268,7 @@ class _SettingsTile extends StatelessWidget {
             ? Color.alphaBlend(colors.onSurface.withValues(alpha: 0.45), tint)
             : tint;
     final statusLabel = Text(
-      status,
+      status ?? l10n(context).comingSoon,
       style: theme.textTheme.labelMedium?.copyWith(
         color: colors.onSurfaceVariant,
       ),

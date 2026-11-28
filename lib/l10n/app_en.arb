@@ -1,0 +1,793 @@
+{
+  "@@locale": "en",
+  "settings": "Settings",
+  "appSection": "App",
+  "theme": "Theme",
+  "darkTheme": "Dark",
+  "lightTheme": "Light",
+  "systemTheme": "System",
+  "saveThemeError": "Could not save the theme. Try again.",
+  "habitReminders": "Habit reminders",
+  "backupRestore": "Backup & restore",
+  "language": "Language",
+  "systemDefault": "System default",
+  "saveLanguageError": "Could not save the language. Try again.",
+  "help": "Help",
+  "rateApp": "Rate the app",
+  "about": "About",
+  "visitWebsite": "Visit website",
+  "comingSoon": "Coming soon",
+  "cancel": "Cancel",
+  "save": "Save",
+  "saving": "Saving…",
+  "delete": "Delete",
+  "deleteNamedQuestion": "Delete {name}?",
+  "@deleteNamedQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteNamed": "Delete {name}",
+  "@deleteNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "discardNotice": "\n\nYour unsaved changes will be discarded.",
+  "deleteHabitNotice": "This permanently deletes the habit, its check-ins, notes, and slips.{discardNotice}",
+  "@deleteHabitNotice": {
+    "placeholders": {
+      "discardNotice": {
+        "type": "String"
+      }
+    }
+  },
+  "deletePermanently": "Delete permanently",
+  "habitNameRequired": "Enter a habit name.",
+  "unitRequired": "Enter a measurement unit, such as minutes or km.",
+  "times": "times",
+  "saveHabitError": "Could not save the habit. Try again.",
+  "deleteHabitError": "Could not delete the habit. Try again.",
+  "dailyLimit": "Daily limit",
+  "dailyGoal": "Daily goal",
+  "amountTooHigh": "{field} must be 999,999 or less.",
+  "@amountTooHigh": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "numberRequired": "{field} must be a number.",
+  "@numberRequired": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "limitNonnegative": "Daily limit must be 0 or more.",
+  "limitWholeNumber": "Daily limit must be a whole number.",
+  "goalPositive": "Daily goal must be greater than 0.",
+  "newHabit": "New Habit",
+  "editHabitTitle": "Edit Habit",
+  "editHabit": "Edit habit",
+  "close": "Close",
+  "changeIcon": "Change icon",
+  "name": "Name",
+  "habitName": "Habit name",
+  "description": "Description",
+  "shortDescription": "Add a short description",
+  "color": "Color",
+  "habitType": "Habit type",
+  "buildHabit": "Build a habit",
+  "quitHabit": "Quit a habit",
+  "markCompletedDays": "Mark each day you complete it.",
+  "slipFreeSuccess": "Days without a recorded slip count as successful.",
+  "underLimitSuccess": "Days under your daily limit count as successful.",
+  "tracking": "Tracking",
+  "yesNo": "Yes / No",
+  "count": "Count",
+  "measure": "Measure",
+  "unit": "Unit",
+  "unitExamples": "km, pages, minutes...",
+  "zeroPerDay": "0 / Day",
+  "onePerDay": "1 / Day",
+  "decreaseDailyLimit": "Decrease daily limit",
+  "decreaseDailyGoal": "Decrease daily goal",
+  "increaseDailyLimit": "Increase daily limit",
+  "increaseDailyGoal": "Increase daily goal",
+  "limit": "Limit",
+  "goal": "Goal",
+  "stayBelowAmount": "Stay below this amount. Set it to 0 for slip-free days.",
+  "onTap": "On tap",
+  "addOne": "Add 1",
+  "enterTotal": "Enter total",
+  "quickAddLimitHelp": "Adds one below your daily limit. At the limit, the next tap opens the editor.",
+  "quickAddGoalHelp": "Adds one up to your daily goal. At the goal, the next tap opens the editor.",
+  "totalEditorHelp": "The corner button opens today’s total for editing.",
+  "repeat": "Repeat",
+  "streakGoal": "Streak Goal",
+  "categories": "Categories",
+  "none": "None",
+  "saveHabit": "Save habit",
+  "saveChanges": "Save changes",
+  "yesNoHelp": "Mark the day as done or not done.",
+  "quitCountHelp": "Record each slip with a tap or enter the day’s total.",
+  "buildCountHelp": "Count daily repetitions.",
+  "quitMeasureHelp": "Record the amount for the day.",
+  "buildMeasureHelp": "Log amounts with a unit, such as 2 L of water or 7.5 km.",
+  "noRepeatGoal": "No repeat goal",
+  "everyDay": "Every day",
+  "daily": "Daily",
+  "daysPerWeek": "{count} days / week",
+  "@daysPerWeek": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "daysPerMonth": "{count} days / month",
+  "@daysPerMonth": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "everyNDays": "Every {count} days",
+  "@everyNDays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "loadCategoriesError": "Could not load categories. Try again.",
+  "deleteHabit": "Delete habit",
+  "holdToDelete": "Hold for 3 seconds",
+  "weekly": "Weekly",
+  "monthly": "Monthly",
+  "meetDailyGoal": "Meet the daily habit goal",
+  "weeklySuccessfulDays": "1–7 successful days each week",
+  "monthlySuccessfulDays": "1–31 successful days each month",
+  "noPeriodGoal": "No period goal",
+  "successfulDaysWeekLabel": "Successful days (1–7)",
+  "successfulDaysMonthLabel": "Successful days (1–31)",
+  "done": "Done",
+  "notDone": "Not done",
+  "edit": "Edit",
+  "today": "Today",
+  "overall": "Overall",
+  "habits": "Habits",
+  "art": "Art",
+  "finances": "Finances",
+  "fitness": "Fitness",
+  "health": "Health",
+  "nutrition": "Nutrition",
+  "social": "Social",
+  "study": "Study",
+  "work": "Work",
+  "other": "Other",
+  "morning": "Morning",
+  "day": "Day",
+  "evening": "Evening",
+  "removeCategoryNotice": "Saving will remove this category from every habit that uses it.",
+  "editCustomCategories": "Edit custom categories",
+  "closeCategories": "Close categories",
+  "pickCategories": "Pick one or multiple categories that your habit fits in",
+  "createYourOwn": "Create your own",
+  "noCustomCategories": "No custom categories",
+  "reorderNamed": "Reorder {name}",
+  "@reorderNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "emojiLabel": "Label",
+  "emojiMoney": "Money",
+  "emojiStrength": "Strength",
+  "emojiHeart": "Heart",
+  "emojiSalad": "Salad",
+  "emojiHandshake": "Handshake",
+  "emojiBooks": "Books",
+  "emojiBriefcase": "Briefcase",
+  "emojiSun": "Sun",
+  "emojiMoon": "Moon",
+  "emojiSeedling": "Seedling",
+  "emojiMeditation": "Meditation",
+  "emojiRunning": "Running",
+  "emojiBicycle": "Bicycle",
+  "emojiWater": "Water",
+  "emojiMusic": "Music",
+  "emojiHome": "Home",
+  "emojiPawPrints": "Paw prints",
+  "emojiBroom": "Broom",
+  "emojiAirplane": "Airplane",
+  "emojiTarget": "Target",
+  "emojiSparkles": "Sparkles",
+  "emojiSmile": "Smile",
+  "chooseEmoji": "Choose an emoji",
+  "createCategory": "Create Category",
+  "pickEmojiAndName": "Pick an emoji and enter a name.",
+  "categoryName": "Category name",
+  "duplicateCategory": "This category already exists.",
+  "backToCategories": "Back to categories",
+  "chooseDate": "Choose Date",
+  "go": "Go",
+  "completedThisMonth": "Completed this month",
+  "daysUnderLimitThisMonth": "Days under limit this month",
+  "slipFreeThisMonth": "Slip-free days this month",
+  "habitDetail": "Habit detail",
+  "bestStreak": "Best streak · {days}",
+  "@bestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "history": "History",
+  "notes": "Notes",
+  "allNotes": "All notes",
+  "noteSaveLoadError": "Your note could not be saved or loaded. Please try again.",
+  "noNotesYet": "No notes yet",
+  "notePrompt": "What went well? What got in the way?",
+  "addNote": "Add note",
+  "addNoteForDate": "Add note for a date",
+  "notesLoadError": "Notes could not be loaded. Showing the last available notes.",
+  "noNotesYetHelp": "No notes yet. Tap + to add one.",
+  "editNote": "Edit note",
+  "startEarlier": "Start tracking earlier?",
+  "startEarlierNotice": "Days from {date} on will count as clean — your streak and graph will start there.",
+  "@startEarlierNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "startFrom": "Start from {date}",
+  "@startFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "previousMonth": "Previous month",
+  "nextMonth": "Next month",
+  "allowanceBar": "Amount / limit · Bar shows how much is left",
+  "slipRecorded": "Slip recorded",
+  "dailyLimitExceeded": "Daily limit exceeded",
+  "dailyLimitReached": "Daily limit reached",
+  "belowDailyLimit": "Below daily limit",
+  "slipFree": "Slip-free",
+  "dailyGoalReached": "Daily goal reached",
+  "completed": "Completed",
+  "inProgress": "In progress",
+  "coveredByRepeatCapitalized": "Covered by Repeat",
+  "progressOf": "{amount} of {target}{unitSuffix}",
+  "@progressOf": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "unitSuffix": {
+        "type": "String"
+      }
+    }
+  },
+  "hasNote": "Has note",
+  "covered": "Covered",
+  "everyday": "Everyday",
+  "slipFreeDays": "Slip-free days",
+  "weeklyGoal": "Weekly goal",
+  "monthlyGoal": "Monthly goal",
+  "currentStreak": "Current streak",
+  "repeatGoalReached": "Repeat goal reached",
+  "futureNoteError": "New notes cannot be added for future dates.",
+  "emptyNoteError": "Write a note before saving.",
+  "noteSaveRetry": "Your note could not be saved. Please try again.",
+  "slipSaveErrorTitle": "Unable to save slip status",
+  "slipSaveError": "Your slip status could not be saved. Please try again.",
+  "backToNote": "Back to note",
+  "closeNoteEditor": "Close note editor",
+  "chooseNoteDate": "Choose note date",
+  "markAsSlip": "Mark as slip",
+  "oneWeek": "1 Week",
+  "oneMonth": "1 Month",
+  "oneYear": "1 Year",
+  "notStarted": "Not started",
+  "slip": "Slip",
+  "underLimit": "Under limit",
+  "dayOff": "Day off",
+  "coveredByRepeat": "Covered by repeat",
+  "noCheckIn": "No check-in",
+  "goalNotReached": "Goal not reached",
+  "noAmountLogged": "{status} · No amount logged",
+  "@noAmountLogged": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "futureMonth": "Future month",
+  "noEligibleDays": "No eligible days",
+  "trendSuccess": "{percent}% · {successful, plural, one{{successful} successful day} other{{successful} successful days}} out of {total}",
+  "@trendSuccess": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "successful": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "trendAverage": "{average} average{allowance} · {eligible, plural, one{{eligible} eligible day} other{{eligible} eligible days}}",
+  "@trendAverage": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      },
+      "allowance": {
+        "type": "String"
+      },
+      "eligible": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "previousTrendMonth": "Previous trend month",
+  "nextTrendMonth": "Next trend month",
+  "previousNamed": "Previous {period}",
+  "@previousNamed": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "nextNamed": "Next {period}",
+  "@nextNamed": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "trending": "Trending",
+  "progressBars": "Progress bars",
+  "heatmaps": "Heatmaps",
+  "lastFiveDays": "Last 5 days",
+  "noMatchingHabits": "No matching habits in {category}",
+  "@noMatchingHabits": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "changeHabitView": "Change habit view",
+  "view": "View",
+  "readOnlyTracking": "Read-only · Tracking is available for the past {days} days.",
+  "@readOnlyTracking": {
+    "placeholders": {
+      "days": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "noDoneToday": "No done habits today",
+  "noUnfinishedToday": "No unfinished habits today",
+  "noHabitsOnDate": "No habits on this date",
+  "noDoneOnDate": "No done habits on this date",
+  "noUnfinishedOnDate": "No unfinished habits on this date",
+  "overallPerformance": "Overall performance",
+  "noteSaveError": "Your note could not be saved.",
+  "decreaseAmount": "Decrease amount",
+  "increaseAmount": "Increase amount",
+  "reset": "Reset",
+  "todaysNote": "Today's note",
+  "noteForDate": "Note for this date",
+  "addNoteAboutToday": "Add a note about today",
+  "addNoteForThisDate": "Add a note for this date",
+  "saveNote": "Save note",
+  "checkInSaveError": "Your check-in could not be saved. Please try again.",
+  "editingNote": "Editing note",
+  "stayUnder": "Stay under {limit} {unit}",
+  "@stayUnder": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "goalZero": "Goal 0 {unit}",
+  "@goalZero": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "goalAmount": "Goal {target} {unit}",
+  "@goalAmount": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "saveSlip": "Save slip",
+  "saveSlipFree": "Save slip-free day",
+  "saveAsDone": "Save as done",
+  "saveAsNotDone": "Save as not done",
+  "saveAmount": "Save {amount} {unit}",
+  "@saveAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "notCompleted": "Not completed",
+  "limitReached": "Limit reached",
+  "trackingUnavailable": "Tracking unavailable for this date",
+  "trackToday": "Track today",
+  "trackDate": "Track this date",
+  "markIncomplete": "Mark incomplete",
+  "markComplete": "Mark complete",
+  "recordSlip": "Record a slip",
+  "clearTodaySlip": "Clear today’s slip",
+  "clearSlip": "Clear slip",
+  "logHabit": "Log {name}",
+  "@logHabit": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyHabitsTitle": "Small steps start here",
+  "emptyHabitsSubtitle": "Choose one thing you’d like to make part of your day.",
+  "addFirstHabit": "Add your first habit",
+  "storageError": "Your changes may not have been saved. Please try again.",
+  "dateNoHabitsDue": "{date}, no habits due",
+  "@dateNoHabitsDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dateHabitCompletion": "{date}, {completed} of {total} habits done",
+  "@dateHabitCompletion": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "completed": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "allDone": "All done",
+  "noneDone": "None done",
+  "noneDue": "None due",
+  "monthCompletion": "Month completion",
+  "noActivityMonth": "No habit activity this month",
+  "habitDaysComplete": "{completed} of {total} habit-days complete",
+  "@habitDaysComplete": {
+    "placeholders": {
+      "completed": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "perfectDays": "Days you hit every goal",
+  "todayWithDate": "Today · {date}",
+  "@todayWithDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "fractionDone": "{completed} of {total} done",
+  "@fractionDone": {
+    "placeholders": {
+      "completed": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "noHabitsDue": "No habits were due on this day.",
+  "stillToDo": "Still to do",
+  "missed": "Missed",
+  "noHabits": "No habits",
+  "recentStreak": "{days} streak",
+  "@recentStreak": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "allowanceLeft": "{percent}% of daily allowance left",
+  "@allowanceLeft": {
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "complete": "Complete",
+  "incomplete": "Incomplete",
+  "weekdaysRange": "Mon–Fri",
+  "back": "Back",
+  "onSpecificDays": "On specific days",
+  "goalAndStreak": "Goal & Streak",
+  "timesPerWeek": "Times a week",
+  "timesPerMonth": "Times a month",
+  "everyFewDays": "Every few days",
+  "weekUnit": "week",
+  "monthUnit": "month",
+  "intervalUnit": "interval",
+  "decreasePeriodTarget": "Decrease {period} target",
+  "@decreasePeriodTarget": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "increasePeriodTarget": "Increase {period} target",
+  "@increasePeriodTarget": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "whichDays": "Which days",
+  "weekdays": "Weekdays",
+  "weekends": "Weekends",
+  "howItCounts": "How it counts",
+  "specificDaysStreakHelp": "Your streak counts the days you picked, in a row. The other days are free.",
+  "freeDayHelp": "Did it on a free day anyway? It shows on the grid and counts in your total.",
+  "countStreakIn": "Count my streak in",
+  "days": "Days",
+  "weeks": "Weeks",
+  "months": "Months",
+  "periodStreakHelp": "Every {period} with {target} or more adds one to your streak. Days off inside a good {period} never count against you.",
+  "@periodStreakHelp": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "target": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "dailyStreakByPeriodHelp": "Every day you complete the habit counts, as long as the {period} reaches {target}.",
+  "@dailyStreakByPeriodHelp": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "target": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "fillMetPeriod": "Fill in a met {period}",
+  "@fillMetPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "fillMetPeriodHelp": "Once you reach {target}, other days in the {period} get a small mark.",
+  "@fillMetPeriodHelp": {
+    "placeholders": {
+      "target": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "example": " Example",
+  "nowCount": "now {count}",
+  "@nowCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "fillBetweenCheckIns": "Fill in the days between check-ins",
+  "skippableDayMarker": "Days you can skip get a small square instead of a dot.",
+  "doneLegend": "done",
+  "notNeededLegend": "not needed",
+  "missedLegend": "missed",
+  "gapStreakHelp": "Check in at least once every {interval} days. You can skip up to {skippableDays} days in between without losing your streak.",
+  "@gapStreakHelp": {
+    "placeholders": {
+      "interval": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "skippableDays": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "all": "All",
+  "backToToday": "Back to today",
+  "addHabit": "Add habit",
+  "filterHabits": "Filter habits",
+  "completionSummary": "{percent}% complete ({completed} of {total} habits)",
+  "@completionSummary": {
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "completed": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "todayDate": "Today, {date}",
+  "@todayDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "saveChangesQuestion": "Save your changes?",
+  "unsavedChanges": "Your changes have not been saved.",
+  "discard": "Discard",
+  "todayTrackingDate": "Today  ·  {date}",
+  "@todayTrackingDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "statusToday": "{status} today",
+  "@statusToday": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "dayCount": "{count, plural, one{{count} day} other{{count} days}}",
+  "@dayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "slipCount": "{count, plural, one{{count} slip} other{{count} slips}}",
+  "@slipCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "allowanceSuffix": " allowance left",
+  "calendarDay": "day",
+  "perWeekTarget": "{count} / week",
+  "@perWeekTarget": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "perMonthTarget": "{count} / month",
+  "@perMonthTarget": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "daysInARow": "{count, plural, one{day in a row} other{days in a row}}",
+  "@daysInARow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "checkInsInARow": "{count, plural, one{check-in in a row} other{check-ins in a row}}",
+  "@checkInsInARow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "habitCount": "{count, plural, one{{count} habit} other{{count} habits}}",
+  "@habitCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
+}

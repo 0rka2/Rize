@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rize/data/habit_repository.dart';
 import 'package:rize/domain/habit.dart';
 import 'package:rize/domain/habit_category.dart';
+import 'package:rize/l10n/app_language.dart';
+import 'package:rize/l10n/generated/app_localizations.dart';
 import 'package:rize/main.dart';
 import 'package:rize/presentation/add_habit_screen.dart';
 import 'package:rize/presentation/habit_heatmap.dart';
@@ -23,9 +25,20 @@ class _MemoryHabitRepository extends HabitRepository {
   bool failSavingHabits = false;
   Duration saveDelay = Duration.zero;
   String? savedThemeMode;
+  String? savedLanguage;
+  bool failSavingLanguage = false;
 
   @override
   Future<void> saveThemeMode(String mode) async => savedThemeMode = mode;
+
+  @override
+  Future<String?> loadLanguage() async => savedLanguage;
+
+  @override
+  Future<void> saveLanguage(String language) async {
+    if (failSavingLanguage) throw StateError('Unable to save language');
+    savedLanguage = language;
+  }
 
   @override
   Future<List<Habit>> loadHabits() async => habits;
@@ -182,6 +195,7 @@ Future<void> _pumpTrend(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(
         body: MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
@@ -199,6 +213,179 @@ Future<void> _pumpTrend(
 }
 
 void main() {
+  testWidgets(
+    'Language applies in place, persists, and can follow the device',
+    (tester) async {
+      _setCategoryTestViewport(tester);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.localesTestValue = const [Locale('it'), Locale('de', 'DE')];
+      addTearDown(dispatcher.clearLocalesTestValue);
+      final repository = _MemoryHabitRepository();
+      await tester.pumpWidget(RizeApp(repository: repository));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(NavigationDestination, 'Einstellungen'),
+      );
+      await tester.pumpAndSettle();
+
+      Finder languageTile(String label) => find.widgetWithText(ListTile, label);
+      Future<void> choose(String title, String choice) async {
+        await tester.tap(languageTile(title));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(SimpleDialogOption, choice));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(languageTile('Sprache'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<SimpleDialogOption>(find.byType(SimpleDialogOption))
+            .map(
+              (option) =>
+                  ((option.child as Row).children.first as Expanded).child,
+            )
+            .cast<Text>()
+            .map((label) => label.data),
+        [
+          'Systemstandard',
+          'Deutsch',
+          'English',
+          'Español',
+          'Русский',
+          '한국어',
+          '日本語',
+        ],
+      );
+      await tester.tap(find.widgetWithText(SimpleDialogOption, 'Español'));
+      await tester.pumpAndSettle();
+      expect(repository.savedLanguage, 'es');
+      expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: languageTile('Idioma'),
+          matching: find.text('Español'),
+        ),
+        findsOneWidget,
+      );
+
+      repository.failSavingLanguage = true;
+      await choose('Idioma', 'English');
+      expect(repository.savedLanguage, 'es');
+      expect(
+        find.text('No se pudo guardar el idioma. Inténtalo de nuevo.'),
+        findsOneWidget,
+      );
+      repository.failSavingLanguage = false;
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        RizeApp(
+          repository: repository,
+          initialLanguage: AppLanguage.fromCode(
+            await repository.loadLanguage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(NavigationDestination, 'Hábitos'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
+      await tester.pumpAndSettle();
+      await choose('Idioma', 'Predeterminado del sistema');
+      expect(repository.savedLanguage, 'system');
+      expect(languageTile('Sprache'), findsOneWidget);
+      dispatcher.localesTestValue = const [Locale('it')];
+      await tester.pumpAndSettle();
+      expect(languageTile('Language'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'All six languages render habits and calendars on a narrow screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final repository =
+          _MemoryHabitRepository()
+            ..habits = [
+              Habit(
+                id: 'localized-habit',
+                name: 'Read Jane Austen',
+                unit: 'chapters',
+                trackingMode: TrackingMode.measure,
+                startDate: DateTime.now(),
+                categories: [
+                  presetHabitCategories.first,
+                  (id: 'custom:1', name: 'My own category', emoji: '📖'),
+                ],
+              ),
+            ];
+      for (final language in AppLanguage.values.where(
+        (value) => value.locale != null,
+      )) {
+        await tester.pumpWidget(
+          RizeApp(
+            key: ValueKey(language),
+            repository: repository,
+            initialLanguage: language,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final home = tester.element(find.byType(HomeScreen));
+        expect(Localizations.localeOf(home), language.locale);
+        final strings = AppLocalizations.of(home);
+        expect(find.textContaining('chapters'), findsWidgets);
+        await tester.tap(find.text('Read Jane Austen').first);
+        await tester.pumpAndSettle();
+        expect(find.text(strings.habitDetail), findsOneWidget);
+        expect(find.text(strings.art), findsOneWidget);
+        expect(find.text('My own category'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: language.nativeName);
+      }
+    },
+  );
+
+  testWidgets(
+    'German tracking accepts a comma decimal and keeps the custom unit',
+    (tester) async {
+      _setCategoryTestViewport(tester);
+      final repository =
+          _MemoryHabitRepository()
+            ..habits = [
+              Habit(
+                id: 'measured',
+                name: 'Read Jane Austen',
+                unit: 'chapters',
+                trackingMode: TrackingMode.measure,
+                tapAction: TapAction.enterTotal,
+                startDate: DateTime.now(),
+              ),
+            ];
+      await tester.pumpWidget(
+        RizeApp(repository: repository, initialLanguage: AppLanguage.german),
+      );
+      await tester.pumpAndSettle();
+      final strings = AppLocalizations.of(
+        tester.element(find.byType(HomeScreen)),
+      );
+      await tester.tap(find.byTooltip(strings.trackToday));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tracking-count')), '1,5');
+      expect(find.text('1,5'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tracking-save')));
+      await tester.pumpAndSettle();
+      expect(repository.habits.single.countOn(DateTime.now()), 1.5);
+      expect(repository.habits.single.unit, 'chapters');
+    },
+  );
+
   testWidgets('Settings shows placeholders and saves the app theme', (
     tester,
   ) async {
@@ -219,7 +406,6 @@ void main() {
     for (final label in [
       'Habit reminders',
       'Backup & restore',
-      'Language',
       'Help',
       'Rate the app',
       'Visit website',
@@ -1000,7 +1186,10 @@ void main() {
   ) async {
     final repository = _MemoryHabitRepository();
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add your first habit'));
@@ -1038,7 +1227,10 @@ void main() {
   ) async {
     final repository = _MemoryHabitRepository();
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     for (final changeThenRevert in [false, true]) {
@@ -1059,7 +1251,10 @@ void main() {
     'habit option edits prompt and invalid saves keep the form open',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(repository: _MemoryHabitRepository())),
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(repository: _MemoryHabitRepository()),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add your first habit'));
@@ -1191,6 +1386,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: SizedBox(
             width: 360,
@@ -1218,6 +1414,7 @@ void main() {
     DateTime? selectedDay;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
@@ -1271,6 +1468,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           key: const ValueKey('history-detail'),
           habit: habit,
@@ -1294,6 +1492,7 @@ void main() {
     final emptyRepository = _MemoryHabitRepository();
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           key: const ValueKey('empty-detail'),
           habit: const Habit(id: 'empty', name: 'Empty'),
@@ -1334,6 +1533,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
@@ -1674,6 +1874,7 @@ void main() {
     for (final (habit, label) in schedules) {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: HabitDetailScreen(
             key: ValueKey(label),
             habit: habit,
@@ -1700,6 +1901,7 @@ void main() {
     const repeatLabel = 'Mon, Tue, Wed, Thu, Fri, Sat';
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: MediaQuery.withClampedTextScaling(
           minScaleFactor: 2,
           child: const Padding(
@@ -1746,7 +1948,10 @@ void main() {
     final repository = _MemoryHabitRepository()..habits = [habit];
 
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -2037,6 +2242,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: RecentHabitsTable(
               today: DateTime(2026, 11, 2),
@@ -2085,6 +2291,7 @@ void main() {
     var filter = HabitCompletionFilter.all;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -2155,11 +2362,14 @@ void main() {
       await tester.tap(
         find.widgetWithText(
           CheckedPopupMenuItem<HabitCompletionFilter>,
-          choice.label,
+          choice.label(tester.element(find.byType(TodayTimeline))),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(choice.label), findsOneWidget);
+      expect(
+        find.text(choice.label(tester.element(find.byType(TodayTimeline)))),
+        findsOneWidget,
+      );
       expect(tester.getCenter(find.text('Today')).dx, closeTo(160, 1));
       expect(selectedDay, today);
     }
@@ -2540,7 +2750,10 @@ void main() {
           ];
 
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quit soda'));
@@ -2587,6 +2800,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
@@ -2649,6 +2863,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         builder:
             (context, child) => MediaQuery.withClampedTextScaling(
               minScaleFactor: 1.5,
@@ -2734,6 +2949,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
@@ -2772,10 +2988,7 @@ void main() {
         closeTo(remaining, 0.001),
       );
       expect(
-        find.descendant(
-          of: cell,
-          matching: find.byIcon(Icons.close_rounded),
-        ),
+        find.descendant(of: cell, matching: find.byIcon(Icons.close_rounded)),
         offset >= 2 ? findsOneWidget : findsNothing,
       );
     }
@@ -2793,6 +3006,7 @@ void main() {
     final trackedDays = <DateTime>[];
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: Habit(id: 'calendar-swipe', name: 'Read'),
           repository: _MemoryHabitRepository(),
@@ -2882,6 +3096,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
@@ -2929,6 +3144,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: HabitDetailScreen(
           habit: habit,
           repository: _MemoryHabitRepository(),
@@ -2972,7 +3188,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -3026,7 +3245,10 @@ void main() {
                 ),
               ];
         await tester.pumpWidget(
-          MaterialApp(home: HomeScreen(repository: repository)),
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: HomeScreen(repository: repository),
+          ),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Read'));
@@ -3075,7 +3297,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Read'));
@@ -3119,7 +3344,10 @@ void main() {
               Habit(id: 'read', name: 'Read', trackingMode: mode, target: 5),
             ];
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(repository: repository)),
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(repository: repository),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Read'));
@@ -3162,7 +3390,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Track today'));
@@ -3212,7 +3443,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -3356,7 +3590,10 @@ void main() {
     (tester) async {
       final repository = _MemoryHabitRepository();
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(repository: repository)),
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(repository: repository),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -3478,7 +3715,10 @@ void main() {
           ..notes[dayKey(today.subtract(const Duration(days: 5)))] = 'Old note';
 
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Read'));
@@ -3560,7 +3800,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -3609,7 +3852,10 @@ void main() {
               ),
             ];
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(repository: repository)),
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(repository: repository),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Limit soda'));
@@ -3735,7 +3981,10 @@ void main() {
               ),
             ];
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(repository: repository)),
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(repository: repository),
+        ),
       );
       await tester.pumpAndSettle();
       final track = find.byTooltip('Track today');
@@ -4046,7 +4295,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -4076,7 +4328,10 @@ void main() {
             ).copyWith(dailyCounts: {dayKey(DateTime.now()): 1}),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -4181,7 +4436,10 @@ void main() {
             ),
           ];
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(repository: repository)),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: HomeScreen(repository: repository),
+      ),
     );
     await tester.pumpAndSettle();
 

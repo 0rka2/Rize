@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart'
     show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../data/habit_repository.dart';
 import '../domain/habit.dart';
 import 'habit_category_picker.dart';
@@ -174,7 +176,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Choose Date',
+                    l10n(context).chooseDate,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
@@ -190,11 +192,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, chosenMonth),
-                    child: const Text('Go'),
+                    child: Text(l10n(context).go),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+                    child: Text(l10n(context).cancel),
                   ),
                 ],
               ),
@@ -277,18 +279,23 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       today: today,
     );
     final monthlyLabel = switch (_habit.type) {
-      HabitType.build => 'Completed this month',
-      HabitType.quit when _habit.hasQuitLimit => 'Days under limit this month',
-      HabitType.quit => 'Slip-free days this month',
+      HabitType.build => l10n(context).completedThisMonth,
+      HabitType.quit when _habit.hasQuitLimit =>
+        l10n(context).daysUnderLimitThisMonth,
+      HabitType.quit => l10n(context).slipFreeThisMonth,
     };
-    final (goalTitle, goalLabel, goalReached) = _repeatProgress(_habit, today);
+    final (goalTitle, goalLabel, goalReached) = _repeatProgress(
+      context,
+      _habit,
+      today,
+    );
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        title: const Text('Habit detail'),
+        title: Text(l10n(context).habitDetail),
         actions: [
           IconButton(
-            tooltip: 'Edit habit',
+            tooltip: l10n(context).editHabit,
             onPressed: _editHabit,
             icon: const Icon(Icons.edit_outlined),
           ),
@@ -344,7 +351,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     Chip(
                       avatar: HabitCategoryIcon(category: category),
                       label: Text(
-                        category.name,
+                        categoryLabel(context, category),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -354,7 +361,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             ],
             const SizedBox(height: 16),
             HabitProgressIndicators(
-              streakLabel: '$streak ${streak == 1 ? 'day' : 'days'}',
+              streakLabel: l10n(context).dayCount(streak),
               goalTitle: goalTitle,
               goalLabel: goalLabel,
               goalReached: goalReached,
@@ -370,16 +377,18 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 runSpacing: 4,
                 children: [
                   Text(
-                    'Best streak · $bestStreak ${bestStreak == 1 ? 'day' : 'days'}',
+                    l10n(
+                      context,
+                    ).bestStreak(l10n(context).dayCount(bestStreak)),
                   ),
-                  Text('$monthlyLabel · $monthlyDays'),
+                  Text('$monthlyLabel · ${decimal(context, monthlyDays)}'),
                 ],
               ),
             ),
             const SizedBox(height: 12),
             Semantics(
               header: true,
-              child: Text('History', style: sectionHeading),
+              child: Text(l10n(context).history, style: sectionHeading),
             ),
             const SizedBox(height: 8),
             _HeatmapCard(
@@ -417,12 +426,12 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text('Notes', style: sectionHeading),
+                    child: Text(l10n(context).notes, style: sectionHeading),
                   ),
                 ),
                 if (!showEmptyNotes) ...[
                   Text(
-                    '${_notes.length}',
+                    decimal(context, _notes.length),
                     key: const Key('notes-count'),
                     style: textTheme.titleMedium?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -432,7 +441,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   TextButton.icon(
                     onPressed: _openAllNotes,
                     icon: const Icon(Icons.chevron_right_rounded),
-                    label: const Text('All notes'),
+                    label: Text(l10n(context).allNotes),
                     iconAlignment: IconAlignment.end,
                   ),
                 ],
@@ -468,7 +477,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             if (_noteError) ...[
               const SizedBox(height: 12),
               Text(
-                'Your note could not be saved or loaded. Please try again.',
+                l10n(context).noteSaveLoadError,
                 style: TextStyle(color: colors.primary),
               ),
             ],
@@ -507,14 +516,14 @@ class _EmptyNotes extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'No notes yet',
+                l10n(context).noNotesYet,
                 style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'What went well? What got in the way?',
+                l10n(context).notePrompt,
                 style: textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -524,7 +533,7 @@ class _EmptyNotes extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         IconButton(
-          tooltip: 'Add note',
+          tooltip: l10n(context).addNote,
           onPressed: onAdd,
           style: IconButton.styleFrom(
             backgroundColor: accentBackground,
@@ -641,7 +650,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Notes'),
+          Text(l10n(context).notes),
           Text(
             _habit.name,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -652,7 +661,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       ),
       actions: [
         IconButton(
-          tooltip: 'Add note for a date',
+          tooltip: l10n(context).addNoteForDate,
           onPressed: _addNote,
           icon: const Icon(Icons.add_rounded),
         ),
@@ -669,7 +678,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Notes could not be loaded. Showing the last available notes.',
+                        l10n(context).notesLoadError,
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
                         ),
@@ -680,7 +689,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                       padding: const EdgeInsets.only(top: 36),
                       child: Center(
                         child: Text(
-                          'No notes yet. Tap + to add one.',
+                          l10n(context).noNotesYetHelp,
                           style: Theme.of(
                             context,
                           ).textTheme.bodyLarge?.copyWith(
@@ -752,7 +761,7 @@ class _FullNoteCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Edit note',
+                  tooltip: l10n(context).editNote,
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined, size: 19),
                 ),
@@ -835,19 +844,16 @@ class _EarlierStartDateDialog extends StatelessWidget {
       context,
     ).formatMediumDate(date);
     return AlertDialog(
-      title: const Text('Start tracking earlier?'),
-      content: Text(
-        'Days from $formattedDate on will count as clean — your streak and '
-        'graph will start there.',
-      ),
+      title: Text(l10n(context).startEarlier),
+      content: Text(l10n(context).startEarlierNotice(formattedDate)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(l10n(context).cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: Text('Start from $formattedDate'),
+          child: Text(l10n(context).startFrom(formattedDate)),
         ),
       ],
     );
@@ -963,7 +969,9 @@ class _CalendarCardState extends State<_CalendarCard> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final localToday = DateUtils.dateOnly(DateTime.now());
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final weekdays = [
+      for (var day = 1; day <= 7; day++) shortWeekday(context, day),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
@@ -978,7 +986,7 @@ class _CalendarCardState extends State<_CalendarCard> {
           Row(
             children: [
               IconButton(
-                tooltip: 'Previous month',
+                tooltip: l10n(context).previousMonth,
                 onPressed: widget.onPreviousMonth,
                 icon: const Icon(Icons.chevron_left_rounded),
               ),
@@ -998,7 +1006,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                 ),
               ),
               IconButton(
-                tooltip: 'Next month',
+                tooltip: l10n(context).nextMonth,
                 onPressed: widget.onNextMonth,
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
@@ -1008,7 +1016,7 @@ class _CalendarCardState extends State<_CalendarCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Amount / limit · Bar shows how much is left',
+                l10n(context).allowanceBar,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -1065,7 +1073,7 @@ class _CalendarCardState extends State<_CalendarCard> {
             child: TextButton.icon(
               onPressed: () => widget.onSelectDay(localToday),
               icon: const Icon(Icons.today_rounded, size: 18),
-              label: const Text('Today'),
+              label: Text(l10n(context).today),
             ),
           ),
         ],
@@ -1173,23 +1181,31 @@ class _CalendarDayCell extends StatelessWidget {
     final showCovered = showDetails && coveredByRepeat;
 
     final status = switch ((isQuit, complete, slip)) {
-      (true, _, true) when habit.hasNoteSlipOn(day) => 'Slip recorded',
+      (true, _, true) when habit.hasNoteSlipOn(day) =>
+        l10n(context).slipRecorded,
       (true, _, true) when numeric && amount > threshold =>
-        'Daily limit exceeded',
-      (true, _, true) => numeric ? 'Daily limit reached' : 'Slip recorded',
-      (true, true, _) => numeric ? 'Below daily limit' : 'Slip-free',
-      (false, true, _) => numeric ? 'Daily goal reached' : 'Completed',
-      (false, false, _) when showRatio && amount > 0 => 'In progress',
-      _ => showCovered ? 'Covered by Repeat' : null,
+        l10n(context).dailyLimitExceeded,
+      (true, _, true) =>
+        numeric ? l10n(context).dailyLimitReached : l10n(context).slipRecorded,
+      (true, true, _) =>
+        numeric ? l10n(context).belowDailyLimit : l10n(context).slipFree,
+      (false, true, _) =>
+        numeric ? l10n(context).dailyGoalReached : l10n(context).completed,
+      (false, false, _) when showRatio && amount > 0 =>
+        l10n(context).inProgress,
+      _ => showCovered ? l10n(context).coveredByRepeatCapitalized : null,
     };
-    final unit = habit.unit.trim();
+    final unit = trackingUnit(context, habit).trim();
     final details = [
       MaterialLocalizations.of(context).formatFullDate(day),
       if (showRatio)
-        '${_exactAmount(amount)} of ${_exactAmount(threshold)}'
-            '${unit.isEmpty ? '' : ' $unit'}',
+        l10n(context).progressOf(
+          decimal(context, amount),
+          decimal(context, threshold),
+          unit.isEmpty ? '' : ' $unit',
+        ),
       if (status != null) status,
-      if (showNote) 'Has note',
+      if (showNote) l10n(context).hasNote,
     ];
 
     return Semantics(
@@ -1216,7 +1232,7 @@ class _CalendarDayCell extends StatelessWidget {
               children: [
                 Expanded(
                   child: _label(
-                    '${day.day}',
+                    decimal(context, day.day),
                     _dateSize,
                     showDetails ? colors.onSurface : colors.onSurfaceVariant,
                   ),
@@ -1228,7 +1244,7 @@ class _CalendarDayCell extends StatelessWidget {
             if (showRatio) ...[
               const SizedBox(height: _detailGap),
               _label(
-                '${_compactAmount(amount)}/${_compactAmount(threshold)}',
+                '${_compactAmount(context, amount)}/${_compactAmount(context, threshold)}',
                 _detailSize,
                 slip ? warning : colors.onSurface,
               ),
@@ -1260,7 +1276,7 @@ class _CalendarDayCell extends StatelessWidget {
                       const SizedBox(width: 2),
                       Expanded(
                         child: _label(
-                          'Covered',
+                          l10n(context).covered,
                           _detailSize,
                           colors.onSurfaceVariant,
                         ),
@@ -1278,7 +1294,11 @@ class _CalendarDayCell extends StatelessWidget {
               ),
             ] else if (showCovered) ...[
               const SizedBox(height: _detailGap),
-              _label('Covered', _detailSize, colors.onSurfaceVariant),
+              _label(
+                l10n(context).covered,
+                _detailSize,
+                colors.onSurfaceVariant,
+              ),
             ],
           ],
         ),
@@ -1300,49 +1320,67 @@ class _CalendarDayCell extends StatelessWidget {
     ),
   );
 
-  static String _exactAmount(double value) =>
-      value.toString().replaceFirst(RegExp(r'\.0$'), '');
-
-  static String _compactAmount(double value) {
+  static String _compactAmount(BuildContext context, double value) {
     if (value > 0 && value < 0.01) return value.toStringAsExponential(1);
+    if (Localizations.localeOf(context).languageCode != 'en' && value >= 1000) {
+      return compactDecimal(context, value);
+    }
     final (scaled, decimals, suffix) = switch (value) {
       >= 1000000 => (value / 1000000, 1, 'M'),
       >= 1000 => (value / 1000, 1, 'k'),
       _ => (value, 2, ''),
     };
-    return '${scaled.toStringAsFixed(decimals).replaceFirst(RegExp(r'\.?0+$'), '')}$suffix';
+    return '${decimal(context, double.parse(scaled.toStringAsFixed(decimals)))}$suffix';
   }
 }
 
-(String, String, bool) _repeatProgress(Habit habit, DateTime today) {
+(String, String, bool) _repeatProgress(
+  BuildContext context,
+  Habit habit,
+  DateTime today,
+) {
   switch (habit.goalPeriod) {
     case GoalPeriod.none:
       if (habit.type == HabitType.build) {
-        return ('Repeat', 'No repeat goal', false);
+        return (l10n(context).repeat, l10n(context).noRepeatGoal, false);
       }
       return (
-        'Repeat',
-        habit.hasQuitLimit ? 'Everyday' : 'Slip-free days',
+        l10n(context).repeat,
+        habit.hasQuitLimit
+            ? l10n(context).everyday
+            : l10n(context).slipFreeDays,
         false,
       );
     case GoalPeriod.daily:
-      return ('Repeat', 'Every day', false);
+      return (l10n(context).repeat, l10n(context).everyDay, false);
     case GoalPeriod.specificDays:
-      return ('Repeat', specificDaysLabel(habit.buildRepeat.weekdays), false);
+      return (
+        l10n(context).repeat,
+        specificDaysLabel(context, habit.buildRepeat.weekdays),
+        false,
+      );
     case GoalPeriod.everyFewDays:
-      return ('Repeat', 'Every ${habit.buildRepeat.gapDays} days', false);
+      return (
+        l10n(context).repeat,
+        l10n(context).everyNDays(habit.buildRepeat.gapDays),
+        false,
+      );
     case GoalPeriod.weekly:
     case GoalPeriod.monthly:
       final weekly = habit.goalPeriod == GoalPeriod.weekly;
       final target = weekly ? habit.weeklyGoalTarget : habit.monthlyGoalTarget;
-      final title = weekly ? 'Weekly goal' : 'Monthly goal';
+      final title =
+          weekly ? l10n(context).weeklyGoal : l10n(context).monthlyGoal;
       final progress = habit.successfulDaysInPeriod(
         today,
         habit.goalPeriod,
         today: today,
       );
-      final unit = target == 1 ? 'day' : 'days';
-      return (title, '$progress / $target $unit', progress >= target);
+      return (
+        title,
+        '${decimal(context, progress)} / ${l10n(context).dayCount(target)}',
+        progress >= target,
+      );
   }
 }
 

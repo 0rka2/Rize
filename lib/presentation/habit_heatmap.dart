@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
 
 class HabitHeatmap extends StatefulWidget {
@@ -114,7 +116,13 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                 child: Stack(
                   children: [
                     for (var week = 0; week < weekCount; week++)
-                      if (_monthLabel(gridStart, week, start, end).isNotEmpty)
+                      if (_monthLabel(
+                        context,
+                        gridStart,
+                        week,
+                        start,
+                        end,
+                      ).isNotEmpty)
                         Positioned(
                           left: _monthLabelPosition(
                             week,
@@ -126,7 +134,7 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                           width: 30,
                           height: 14,
                           child: Text(
-                            _monthLabel(gridStart, week, start, end),
+                            _monthLabel(context, gridStart, week, start, end),
                             maxLines: 1,
                             softWrap: false,
                             style: Theme.of(
@@ -199,15 +207,7 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                           child: Align(
                             alignment: Alignment.topLeft,
                             child: Text(
-                              const [
-                                'Mo',
-                                'Tu',
-                                'We',
-                                'Th',
-                                'Fr',
-                                'Sa',
-                                'Su',
-                              ][weekday],
+                              shortWeekday(context, weekday + 1, compact: true),
                               style: Theme.of(
                                 context,
                               ).textTheme.labelSmall?.copyWith(
@@ -256,15 +256,7 @@ class _HabitHeatmapState extends State<HabitHeatmap> {
                         child: Align(
                           alignment: Alignment.topLeft,
                           child: Text(
-                            const [
-                              'Mo',
-                              'Tu',
-                              'We',
-                              'Th',
-                              'Fr',
-                              'Sa',
-                              'Su',
-                            ][weekday],
+                            shortWeekday(context, weekday + 1, compact: true),
                             style: Theme.of(
                               context,
                             ).textTheme.labelSmall?.copyWith(
@@ -416,13 +408,13 @@ class HabitProgressIndicators extends StatelessWidget {
       final minCardWidth = 144 * textScale;
       final streakCard = _ProgressCard(
         icon: Icons.local_fire_department_rounded,
-        title: 'Current streak',
+        title: l10n(context).currentStreak,
         value: streakLabel,
         color: Theme.of(context).colorScheme.primary,
       );
       final goalCard = _ProgressCard(
         icon: goalReached ? Icons.check_rounded : Icons.track_changes_rounded,
-        iconLabel: goalReached ? 'Repeat goal reached' : null,
+        iconLabel: goalReached ? l10n(context).repeatGoalReached : null,
         title: goalTitle,
         value: goalLabel,
         color: color,
@@ -511,6 +503,7 @@ class _ProgressCard extends StatelessWidget {
 }
 
 String _monthLabel(
+  BuildContext context,
   DateTime firstWeekDay,
   int week,
   DateTime start,
@@ -524,36 +517,8 @@ String _monthLabel(
   for (var offset = 0; offset < 7; offset++) {
     final day = DateTime(monday.year, monday.month, monday.day + offset);
     if (!day.isBefore(start) && !day.isAfter(end) && day.day == 1) {
-      return const [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ][day.month - 1];
+      return monthName(context, day, abbreviated: true);
     }
   }
-  return week == 0
-      ? const [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ][start.month - 1]
-      : '';
+  return week == 0 ? monthName(context, start, abbreviated: true) : '';
 }

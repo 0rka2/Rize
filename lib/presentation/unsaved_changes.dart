@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../theme/app_colors.dart';
 
 enum UnsavedChangesChoice { save, discard, cancel }
@@ -22,9 +24,12 @@ Future<UnsavedChangesChoice?> showUnsavedChangesDialog(
             ).colorScheme.onSurfaceVariant.withValues(alpha: 0.2),
           ),
         ),
-        title: const Text('Save your changes?', textAlign: TextAlign.center),
+        title: Text(
+          l10n(context).saveChangesQuestion,
+          textAlign: TextAlign.center,
+        ),
         content: Text(
-          'Your changes have not been saved.',
+          l10n(context).unsavedChanges,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -46,7 +51,7 @@ Future<UnsavedChangesChoice?> showUnsavedChangesDialog(
                 ),
                 onPressed:
                     () => Navigator.pop(context, UnsavedChangesChoice.save),
-                child: const Text('Save'),
+                child: Text(l10n(context).save),
               ),
               for (final choice in [
                 UnsavedChangesChoice.discard,
@@ -62,8 +67,8 @@ Future<UnsavedChangesChoice?> showUnsavedChangesDialog(
                   onPressed: () => Navigator.pop(context, choice),
                   child: Text(
                     choice == UnsavedChangesChoice.discard
-                        ? 'Discard'
-                        : 'Cancel',
+                        ? l10n(context).discard
+                        : l10n(context).cancel,
                   ),
                 ),
               ],

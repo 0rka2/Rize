@@ -2,16 +2,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
 
 enum _TrendRange {
-  week('1 Week', 7),
-  month('1 Month', 30),
-  year('1 Year', 12);
+  week(7),
+  month(30),
+  year(12);
 
-  const _TrendRange(this.label, this.length);
+  const _TrendRange(this.length);
 
-  final String label;
+  String label(BuildContext context) => switch (this) {
+    _TrendRange.week => l10n(context).oneWeek,
+    _TrendRange.month => l10n(context).oneMonth,
+    _TrendRange.year => l10n(context).oneYear,
+  };
   final int length;
 }
 
@@ -76,21 +82,21 @@ class _HabitTrendState extends State<HabitTrend> {
     final complete = active && habit.isCompleteOn(date, today: widget.today);
     final slip = habit.isQuitSlipOn(date);
     final status = switch ((active, slip, complete, repeats[key])) {
-      (false, _, _, _) => 'Not started',
-      (_, true, _, _) => 'Slip',
+      (false, _, _, _) => l10n(context).notStarted,
+      (_, true, _, _) => l10n(context).slip,
       (_, _, true, _) when habit.type == HabitType.quit =>
-        habit.hasQuitLimit ? 'Under limit' : 'Slip-free',
-      (_, _, true, _) => 'Completed',
-      (_, _, _, RepeatMark.free) => 'Day off',
-      (_, _, _, RepeatMark.filled) => 'Covered by repeat',
-      _ when amount == null => 'No check-in',
-      _ => 'Goal not reached',
+        habit.hasQuitLimit ? l10n(context).underLimit : l10n(context).slipFree,
+      (_, _, true, _) => l10n(context).completed,
+      (_, _, _, RepeatMark.free) => l10n(context).dayOff,
+      (_, _, _, RepeatMark.filled) => l10n(context).coveredByRepeat,
+      _ when amount == null => l10n(context).noCheckIn,
+      _ => l10n(context).goalNotReached,
     };
     final binary = habit.trackingMode == TrackingMode.yesNo;
     final description = switch (amount) {
       _ when binary => status,
-      final value? => '${_withUnit(value, habit)} · $status',
-      _ when complete => '$status · No amount logged',
+      final value? => '${_withUnit(context, value, habit)} · $status',
+      _ when complete => l10n(context).noAmountLogged(status),
       _ => status,
     };
     return _TrendPoint(
@@ -111,7 +117,7 @@ class _HabitTrendState extends State<HabitTrend> {
       return _TrendPoint(
         date: start,
         progress: null,
-        description: 'Future month',
+        description: l10n(context).futureMonth,
       );
     }
     final nextMonth = DateTime(start.year, start.month + 1);
@@ -135,21 +141,24 @@ class _HabitTrendState extends State<HabitTrend> {
 
     final average = eligible == 0 ? null : total / eligible;
     final summary = switch (average) {
-      null => 'No eligible days',
-      _ when _usesPercentage =>
-        '${_formatAmount(average, rounded: true)}% · '
-            '$successful successful ${successful == 1 ? 'day' : 'days'} out of $eligible',
-      _ =>
-        '${_withUnit(average, habit, rounded: true)} average'
-            '${_quit ? ' allowance left' : ''} · '
-            '$eligible eligible ${eligible == 1 ? 'day' : 'days'}',
+      null => l10n(context).noEligibleDays,
+      _ when _usesPercentage => l10n(context).trendSuccess(
+        _formatAmount(context, average, rounded: true),
+        successful,
+        eligible,
+      ),
+      _ => l10n(context).trendAverage(
+        _withUnit(context, average, habit, rounded: true),
+        _quit ? l10n(context).allowanceSuffix : '',
+        eligible,
+      ),
     };
     return _TrendPoint(
       date: start,
       progress: average,
       description:
           habit.type == HabitType.quit
-              ? '$summary · $slips ${slips == 1 ? 'slip' : 'slips'}'
+              ? '$summary · ${l10n(context).slipCount(slips)}'
               : summary,
       slip: slips > 0,
     );
@@ -199,7 +208,8 @@ class _HabitTrendState extends State<HabitTrend> {
         yearly
             ? dates.formatYear(today)
             : '${formatDate(first)} – ${formatDate(last)}';
-    final periodName = yearly ? 'month' : 'day';
+    final periodName =
+        yearly ? l10n(context).monthUnit : l10n(context).calendarDay;
     return Card(
       margin: EdgeInsets.zero,
       color: colors.surface,
@@ -252,13 +262,18 @@ class _HabitTrendState extends State<HabitTrend> {
                 ),
                 IconButton(
                   tooltip:
-                      yearly ? 'Previous trend month' : 'Previous $periodName',
+                      yearly
+                          ? l10n(context).previousTrendMonth
+                          : l10n(context).previousNamed(periodName),
                   onPressed:
                       index == 0 ? null : () => _select(points[index - 1].date),
                   icon: const Icon(Icons.chevron_left),
                 ),
                 IconButton(
-                  tooltip: yearly ? 'Next trend month' : 'Next $periodName',
+                  tooltip:
+                      yearly
+                          ? l10n(context).nextTrendMonth
+                          : l10n(context).nextNamed(periodName),
                   onPressed:
                       index == points.length - 1
                           ? null
@@ -290,7 +305,7 @@ class _TrendHeader extends StatelessWidget {
     final title = Semantics(
       header: true,
       child: Text(
-        'Trending',
+        l10n(context).trending,
         style: Theme.of(
           context,
         ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
@@ -327,7 +342,7 @@ class _TrendHeader extends StatelessWidget {
                               vertical: 6,
                             ),
                             child: Text(
-                              option.label,
+                              option.label(context),
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.labelLarge
                                   ?.copyWith(color: colors.onSurface),
@@ -372,20 +387,6 @@ class _TrendChart extends StatelessWidget {
 
   static const _height = 168.0;
   static const _slipColor = Color(0xFFFF7272);
-  static const _monthLabels = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
 
   final Habit habit;
   final List<_TrendPoint> points;
@@ -446,7 +447,10 @@ class _TrendChart extends StatelessWidget {
                             alignment: AlignmentDirectional.centerEnd,
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(_axisLabel(tick), style: label),
+                              child: Text(
+                                _axisLabel(context, tick),
+                                style: label,
+                              ),
                             ),
                           ),
                         ),
@@ -469,7 +473,12 @@ class _TrendChart extends StatelessWidget {
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      _dateLabel(index, dates, showAllDates),
+                                      _dateLabel(
+                                        context,
+                                        index,
+                                        dates,
+                                        showAllDates,
+                                      ),
                                       style:
                                           points[index].date == selected
                                               ? label?.copyWith(
@@ -497,16 +506,16 @@ class _TrendChart extends StatelessWidget {
                 children: [
                   _ChartLegend(
                     marker: _LegendSwatch(color: color),
-                    label: 'Done',
+                    label: l10n(context).done,
                   ),
                   _ChartLegend(
                     marker: _LegendSwatch(color: trackColor),
-                    label: 'Not done',
+                    label: l10n(context).notDone,
                   ),
                   if (habit.type == HabitType.quit)
-                    const _ChartLegend(
+                    _ChartLegend(
                       marker: Icon(Icons.close, size: 12, color: _slipColor),
-                      label: 'Slip',
+                      label: l10n(context).slip,
                     ),
                 ],
               ),
@@ -642,9 +651,14 @@ class _TrendChart extends StatelessWidget {
     ),
   );
 
-  String _dateLabel(int index, MaterialLocalizations dates, bool showAllDates) {
+  String _dateLabel(
+    BuildContext context,
+    int index,
+    MaterialLocalizations dates,
+    bool showAllDates,
+  ) {
     final date = points[index].date;
-    if (_yearly) return _monthLabels[index];
+    if (_yearly) return monthName(context, date, abbreviated: true);
     final day = dates.formatDecimal(date.day);
     if (range == _TrendRange.week) {
       return '${dates.formatDecimal(date.month)}.$day';
@@ -656,9 +670,9 @@ class _TrendChart extends StatelessWidget {
         : '';
   }
 
-  String _axisLabel(double value) {
+  String _axisLabel(BuildContext context, double value) {
     if (usesPercentage) return '${value.toInt()}%';
-    return _withUnit(value, habit, rounded: value >= 0.01);
+    return _withUnit(context, value, habit, rounded: value >= 0.01);
   }
 }
 
@@ -682,16 +696,25 @@ List<double> _axisTicks(double maximum) {
   return [for (var tick = intervals; tick >= 0; tick--) tick * step.toDouble()];
 }
 
-String _withUnit(double value, Habit habit, {bool rounded = false}) {
-  final unit = habit.unit.trim();
-  return '${_formatAmount(value, rounded: rounded)}${unit.isEmpty ? '' : ' $unit'}';
+String _withUnit(
+  BuildContext context,
+  double value,
+  Habit habit, {
+  bool rounded = false,
+}) {
+  final unit = trackingUnit(context, habit).trim();
+  return '${_formatAmount(context, value, rounded: rounded)}${unit.isEmpty ? '' : ' $unit'}';
 }
 
-String _formatAmount(double value, {bool rounded = false}) {
+String _formatAmount(
+  BuildContext context,
+  double value, {
+  bool rounded = false,
+}) {
   if (value == value.truncateToDouble()) return value.toInt().toString();
-  if (!rounded) return '$value';
-  if (value > 0 && value < 0.01) return '<0.01';
-  return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  if (!rounded) return decimal(context, value);
+  if (value > 0 && value < 0.01) return '<${decimal(context, 0.01)}';
+  return decimal(context, double.parse(value.toStringAsFixed(2)));
 }
 
 class _LegendSwatch extends StatelessWidget {

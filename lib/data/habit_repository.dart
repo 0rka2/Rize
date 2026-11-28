@@ -201,23 +201,33 @@ class HabitRepository {
     );
   }
 
-  Future<String?> loadThemeMode() async {
+  Future<String?> loadThemeMode() => _loadAppSetting('theme_mode');
+
+  Future<void> saveThemeMode(String mode) =>
+      _saveAppSetting('theme_mode', mode);
+
+  Future<String?> loadLanguage() => _loadAppSetting('language');
+
+  Future<void> saveLanguage(String language) =>
+      _saveAppSetting('language', language);
+
+  Future<String?> _loadAppSetting(String key) async {
     final database = await _db;
     final rows = await database.query(
       'app_settings',
       columns: ['value'],
       where: 'key = ?',
-      whereArgs: ['theme_mode'],
+      whereArgs: [key],
       limit: 1,
     );
     return rows.isEmpty ? null : rows.single['value'] as String;
   }
 
-  Future<void> saveThemeMode(String mode) async {
+  Future<void> _saveAppSetting(String key, String value) async {
     final database = await _db;
     await database.insert('app_settings', {
-      'key': 'theme_mode',
-      'value': mode,
+      'key': key,
+      'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 

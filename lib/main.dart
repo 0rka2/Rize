@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'data/habit_repository.dart';
 import 'domain/habit.dart';
+import 'l10n/app_language.dart';
+import 'l10n/generated/app_localizations.dart';
 import 'presentation/home_screen.dart';
 import 'presentation/settings_screen.dart';
 import 'theme/app_colors.dart';
@@ -19,18 +21,32 @@ Future<void> main() async {
   } catch (_) {
     // Let the app open and show its storage error if the database is unavailable.
   }
-  runApp(RizeApp(repository: repository, initialThemeMode: themeMode));
+  var language = AppLanguage.system;
+  try {
+    language = AppLanguage.fromCode(await repository.loadLanguage());
+  } catch (_) {
+    // Fall back to the device language if the database is unavailable.
+  }
+  runApp(
+    RizeApp(
+      repository: repository,
+      initialThemeMode: themeMode,
+      initialLanguage: language,
+    ),
+  );
 }
 
 class RizeApp extends StatefulWidget {
   const RizeApp({
     required this.repository,
     this.initialThemeMode = ThemeMode.dark,
+    this.initialLanguage = AppLanguage.system,
     super.key,
   });
 
   final HabitRepository repository;
   final ThemeMode initialThemeMode;
+  final AppLanguage initialLanguage;
 
   @override
   State<RizeApp> createState() => _RizeAppState();
@@ -38,6 +54,7 @@ class RizeApp extends StatefulWidget {
 
 class _RizeAppState extends State<RizeApp> {
   late ThemeMode _themeMode = widget.initialThemeMode;
+  late AppLanguage _language = widget.initialLanguage;
 
   static final _lightTheme = _buildTheme(
     const ColorScheme.light(
@@ -84,6 +101,11 @@ class _RizeAppState extends State<RizeApp> {
     if (mounted) setState(() => _themeMode = mode);
   }
 
+  Future<void> _changeLanguage(AppLanguage language) async {
+    await widget.repository.saveLanguage(language.code ?? 'system');
+    if (mounted) setState(() => _language = language);
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Rize',
@@ -91,11 +113,16 @@ class _RizeAppState extends State<RizeApp> {
     theme: _lightTheme,
     darkTheme: _darkTheme,
     themeMode: _themeMode,
+    locale: _language.locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: HomeScreen(
       repository: widget.repository,
       settings: SettingsScreen(
         themeMode: _themeMode,
         onChanged: _changeThemeMode,
+        language: _language,
+        onLanguageChanged: _changeLanguage,
       ),
     ),
   );

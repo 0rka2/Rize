@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import '../l10n/localized.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/habit.dart';
@@ -159,8 +161,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   Future<void> _save() async {
     if (_saving) return;
     final name = _nameController.text.trim();
-    final target = double.tryParse(_targetController.text.trim());
-    final quitLimit = double.tryParse(_quitLimitController.text.trim());
+    final target = parseDecimal(_targetController.text.trim());
+    final quitLimit = parseDecimal(_quitLimitController.text.trim());
     final quitLimitError = _dailyAmountError(quitLimit, isQuit: true);
     final unit = _unitController.text.trim();
     final dailyAmountError = switch ((_type, _trackingMode)) {
@@ -170,10 +172,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     };
     final error =
         name.isEmpty
-            ? 'Enter a habit name.'
+            ? l10n(context).habitNameRequired
             : dailyAmountError ??
                 (_trackingMode == TrackingMode.measure && unit.isEmpty
-                    ? 'Enter a measurement unit, such as minutes or km.'
+                    ? l10n(context).unitRequired
                     : null);
     if (error != null) {
       ScaffoldMessenger.of(context)
@@ -219,7 +221,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     }
     setState(() {
       _saving = false;
-      _saveError = 'Could not save the habit. Try again.';
+      _saveError = l10n(context).saveHabitError;
     });
   }
 
@@ -233,21 +235,17 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
       return;
     }
 
-    final discardNotice =
-        _hasUnsavedChanges ? '\n\nYour unsaved changes will be discarded.' : '';
+    final discardNotice = _hasUnsavedChanges ? l10n(context).discardNotice : '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
           (context) => AlertDialog(
-            title: Text('Delete ${habit.name}?'),
-            content: Text(
-              'This permanently deletes the habit, its check-ins, notes, and slips.'
-              '$discardNotice',
-            ),
+            title: Text(l10n(context).deleteNamedQuestion(habit.name)),
+            content: Text(l10n(context).deleteHabitNotice(discardNotice)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                child: Text(l10n(context).cancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
@@ -255,7 +253,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   backgroundColor: _deleteBackground,
                   foregroundColor: Colors.white,
                 ),
-                child: const Text('Delete permanently'),
+                child: Text(l10n(context).deletePermanently),
               ),
             ],
           ),
@@ -274,26 +272,26 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     }
     setState(() {
       _saving = false;
-      _saveError = 'Could not delete the habit. Try again.';
+      _saveError = l10n(context).deleteHabitError;
     });
   }
 
   String? _dailyAmountError(double? amount, {required bool isQuit}) {
-    final label = isQuit ? 'Daily limit' : 'Daily goal';
+    final label = isQuit ? l10n(context).dailyLimit : l10n(context).dailyGoal;
     if (amount != null && amount > _maximumDailyAmount) {
-      return '$label must be 999,999 or less.';
+      return l10n(context).amountTooHigh(label);
     }
     if (amount == null || !amount.isFinite) {
-      return '$label must be a number.';
+      return l10n(context).numberRequired(label);
     }
     if (isQuit) {
-      if (amount < 0) return 'Daily limit must be 0 or more.';
+      if (amount < 0) return l10n(context).limitNonnegative;
       if (_trackingMode == TrackingMode.count &&
           amount != amount.truncateToDouble()) {
-        return 'Daily limit must be a whole number.';
+        return l10n(context).limitWholeNumber;
       }
     } else if (amount <= 0) {
-      return 'Daily goal must be greater than 0.';
+      return l10n(context).goalPositive;
     }
     return null;
   }
@@ -303,7 +301,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
 
   void _adjustDailyGoal(int amount) {
     final minimum = _type == HabitType.quit ? 0 : 1;
-    final enteredAmount = double.tryParse(_dailyAmountController.text);
+    final enteredAmount = parseDecimal(_dailyAmountController.text);
     final current =
         enteredAmount != null && enteredAmount.isFinite
             ? enteredAmount.clamp(minimum, _maximumDailyAmount).toInt()
@@ -327,9 +325,13 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     final isQuit = _type == HabitType.quit;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.habit == null ? 'New Habit' : 'Edit Habit'),
+        title: Text(
+          widget.habit == null
+              ? l10n(context).newHabit
+              : l10n(context).editHabitTitle,
+        ),
         leading: IconButton(
-          tooltip: 'Close',
+          tooltip: l10n(context).close,
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.close_rounded),
         ),
@@ -364,34 +366,34 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         ),
                         TextButton(
                           onPressed: _chooseIcon,
-                          child: const Text('Change icon'),
+                          child: Text(l10n(context).changeIcon),
                         ),
                       ],
                     ),
                   ),
-                  _label('Name'),
+                  _label(l10n(context).name),
                   TextField(
                     key: const Key('habit-name'),
                     controller: _nameController,
                     textCapitalization: TextCapitalization.sentences,
                     maxLength: 60,
                     decoration: _decoration(
-                      'Habit name',
+                      l10n(context).habitName,
                     ).copyWith(counterText: ''),
                   ),
                   const SizedBox(height: 12),
-                  _label('Description'),
+                  _label(l10n(context).description),
                   TextField(
                     key: const Key('habit-description'),
                     controller: _descriptionController,
                     textCapitalization: TextCapitalization.sentences,
                     maxLength: 120,
                     decoration: _decoration(
-                      'Add a short description',
+                      l10n(context).shortDescription,
                     ).copyWith(counterText: ''),
                   ),
                   const SizedBox(height: 14),
-                  _label('Color'),
+                  _label(l10n(context).color),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
@@ -408,29 +410,33 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  _label('Habit type'),
+                  _label(l10n(context).habitType),
                   _choiceRow<HabitType>(
                     values: HabitType.values,
                     selected: _type,
-                    labels: const ['Build a habit', 'Quit a habit'],
+                    labels: [l10n(context).buildHabit, l10n(context).quitHabit],
                     onSelected: (value) => setState(() => _type = value),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     _type == HabitType.build
-                        ? 'Mark each day you complete it.'
+                        ? l10n(context).markCompletedDays
                         : _trackingMode == TrackingMode.yesNo
-                        ? 'Days without a recorded slip count as successful.'
-                        : 'Days under your daily limit count as successful.',
+                        ? l10n(context).slipFreeSuccess
+                        : l10n(context).underLimitSuccess,
                     textAlign: TextAlign.center,
                     style: _hintStyle(context),
                   ),
                   const SizedBox(height: 24),
-                  _label('Tracking'),
+                  _label(l10n(context).tracking),
                   _choiceRow<TrackingMode>(
                     values: TrackingMode.values,
                     selected: _trackingMode,
-                    labels: const ['Yes / No', 'Count', 'Measure'],
+                    labels: [
+                      l10n(context).yesNo,
+                      l10n(context).count,
+                      l10n(context).measure,
+                    ],
                     onSelected:
                         (value) => setState(() => _trackingMode = value),
                   ),
@@ -442,21 +448,25 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   ),
                   if (_trackingMode == TrackingMode.measure) ...[
                     const SizedBox(height: 20),
-                    _label('Unit'),
+                    _label(l10n(context).unit),
                     TextField(
                       key: const Key('habit-unit'),
                       controller: _unitController,
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 20,
                       decoration: _decoration(
-                        'km, pages, minutes...',
+                        l10n(context).unitExamples,
                       ).copyWith(counterText: ''),
                     ),
                     const SizedBox(height: 14),
                   ],
                   if (_trackingMode == TrackingMode.count) ...[
                     const SizedBox(height: 20),
-                    _label(isQuit ? 'Daily limit' : 'Daily goal'),
+                    _label(
+                      isQuit
+                          ? l10n(context).dailyLimit
+                          : l10n(context).dailyGoal,
+                    ),
                     Row(
                       children: [
                         Expanded(
@@ -468,7 +478,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                               FilteringTextInputFormatter.digitsOnly,
                             ],
                             decoration: _decoration(
-                              isQuit ? '0 / Day' : '1 / Day',
+                              isQuit
+                                  ? l10n(context).zeroPerDay
+                                  : l10n(context).onePerDay,
                             ),
                           ),
                         ),
@@ -476,16 +488,16 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         IconButton(
                           tooltip:
                               isQuit
-                                  ? 'Decrease daily limit'
-                                  : 'Decrease daily goal',
+                                  ? l10n(context).decreaseDailyLimit
+                                  : l10n(context).decreaseDailyGoal,
                           onPressed: () => _adjustDailyGoal(-1),
                           icon: const Icon(Icons.remove),
                         ),
                         IconButton(
                           tooltip:
                               isQuit
-                                  ? 'Increase daily limit'
-                                  : 'Increase daily goal',
+                                  ? l10n(context).increaseDailyLimit
+                                  : l10n(context).increaseDailyGoal,
                           onPressed: () => _adjustDailyGoal(1),
                           icon: const Icon(Icons.add),
                         ),
@@ -493,7 +505,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ),
                   ],
                   if (_trackingMode == TrackingMode.measure) ...[
-                    _label(isQuit ? 'Daily limit' : 'Daily goal'),
+                    _label(
+                      isQuit
+                          ? l10n(context).dailyLimit
+                          : l10n(context).dailyGoal,
+                    ),
                     TextField(
                       key: const Key('habit-goal'),
                       controller: _dailyAmountController,
@@ -501,37 +517,37 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         decimal: true,
                       ),
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                       ],
-                      decoration: _decoration(isQuit ? 'Limit' : 'Goal'),
+                      decoration: _decoration(
+                        isQuit ? l10n(context).limit : l10n(context).goal,
+                      ),
                     ),
                   ],
                   if (isQuit && _trackingMode != TrackingMode.yesNo) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Stay below this amount. Set it to 0 for slip-free days.',
+                      l10n(context).stayBelowAmount,
                       style: _hintStyle(context),
                     ),
                   ],
                   if (_trackingMode == TrackingMode.count ||
                       _trackingMode == TrackingMode.measure) ...[
                     const SizedBox(height: 20),
-                    _label('On tap'),
+                    _label(l10n(context).onTap),
                     _choiceRow<TapAction>(
                       values: TapAction.values,
                       selected: _tapAction,
-                      labels: const ['Add 1', 'Enter total'],
+                      labels: [l10n(context).addOne, l10n(context).enterTotal],
                       onSelected: (value) => setState(() => _tapAction = value),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       switch (_tapAction) {
                         TapAction.addOne when isQuit =>
-                          'Adds one below your daily limit. At the limit, the next tap opens the editor.',
-                        TapAction.addOne =>
-                          'Adds one up to your daily goal. At the goal, the next tap opens the editor.',
-                        TapAction.enterTotal =>
-                          'The corner button opens today’s total for editing.',
+                          l10n(context).quickAddLimitHelp,
+                        TapAction.addOne => l10n(context).quickAddGoalHelp,
+                        TapAction.enterTotal => l10n(context).totalEditorHelp,
                       },
                       textAlign: TextAlign.center,
                       style: _hintStyle(context),
@@ -542,7 +558,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _label(
-                        _type == HabitType.build ? 'Repeat' : 'Streak Goal',
+                        _type == HabitType.build
+                            ? l10n(context).repeat
+                            : l10n(context).streakGoal,
                       ),
                       InkWell(
                         key: const Key('streak-goal-selector'),
@@ -576,7 +594,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  _label('Categories'),
+                  _label(l10n(context).categories),
                   ListTile(
                     key: const Key('habit-categories'),
                     tileColor: colors.surface,
@@ -588,9 +606,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ),
                     title: Text(
                       _categories.isEmpty
-                          ? 'None'
+                          ? l10n(context).none
                           : _categories
-                              .map((category) => category.name)
+                              .map(
+                                (category) => categoryLabel(context, category),
+                              )
                               .join(', '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -636,10 +656,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   ),
                   child: Text(
                     _saving
-                        ? 'Saving…'
+                        ? l10n(context).saving
                         : widget.habit == null
-                        ? 'Save habit'
-                        : 'Save changes',
+                        ? l10n(context).saveHabit
+                        : l10n(context).saveChanges,
                   ),
                 ),
               ),
@@ -651,15 +671,15 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   }
 
   String get _trackingDescription => switch (_trackingMode) {
-    TrackingMode.yesNo => 'Mark the day as done or not done.',
+    TrackingMode.yesNo => l10n(context).yesNoHelp,
     TrackingMode.count =>
       _type == HabitType.quit
-          ? 'Record each slip with a tap or enter the day’s total.'
-          : 'Count daily repetitions.',
+          ? l10n(context).quitCountHelp
+          : l10n(context).buildCountHelp,
     TrackingMode.measure =>
       _type == HabitType.quit
-          ? 'Record the amount for the day.'
-          : 'Log amounts with a unit, such as 2 L of water or 7.5 km.',
+          ? l10n(context).quitMeasureHelp
+          : l10n(context).buildMeasureHelp,
   };
 
   GoalPeriod get _effectiveGoalPeriod =>
@@ -668,19 +688,26 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           : _goalPeriod;
 
   String get _goalPeriodLabel => switch (_effectiveGoalPeriod) {
-    GoalPeriod.none => _type == HabitType.build ? 'No repeat goal' : 'None',
-    GoalPeriod.daily => _type == HabitType.build ? 'Every day' : 'Daily',
-    GoalPeriod.weekly => '$_weeklyGoalTarget days / week',
-    GoalPeriod.monthly => '$_monthlyGoalTarget days / month',
-    GoalPeriod.specificDays => specificDaysLabel(_buildRepeat.weekdays),
-    GoalPeriod.everyFewDays => 'Every ${_buildRepeat.gapDays} days',
+    GoalPeriod.none =>
+      _type == HabitType.build
+          ? l10n(context).noRepeatGoal
+          : l10n(context).none,
+    GoalPeriod.daily =>
+      _type == HabitType.build ? l10n(context).everyDay : l10n(context).daily,
+    GoalPeriod.weekly => l10n(context).daysPerWeek(_weeklyGoalTarget),
+    GoalPeriod.monthly => l10n(context).daysPerMonth(_monthlyGoalTarget),
+    GoalPeriod.specificDays => specificDaysLabel(
+      context,
+      _buildRepeat.weekdays,
+    ),
+    GoalPeriod.everyFewDays => l10n(context).everyNDays(_buildRepeat.gapDays),
   };
 
   Future<void> _chooseGoalPeriod() async {
     if (_type == HabitType.build) {
       final habit =
           widget.habit ?? Habit(id: '', name: '', startDate: DateTime.now());
-      final target = double.tryParse(_targetController.text);
+      final target = parseDecimal(_targetController.text);
       final selection = await showModalBottomSheet<RepeatSelection>(
         context: context,
         isScrollControlled: true,
@@ -745,9 +772,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
       } catch (_) {
         if (mounted && !_saving) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Could not load categories. Try again.'),
-            ),
+            SnackBar(content: Text(l10n(context).loadCategoriesError)),
           );
         }
         return;
@@ -887,8 +912,8 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
       excludeSemantics: true,
       button: true,
       enabled: enabled,
-      label: 'Delete habit',
-      hint: 'Hold for 3 seconds',
+      label: l10n(context).deleteHabit,
+      hint: l10n(context).holdToDelete,
       onLongPress:
           enabled
               ? () => _progress.forward(from: 0).then((_) => _finishHold())
@@ -947,7 +972,7 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              'Delete habit',
+                              l10n(context).deleteHabit,
                               textAlign: TextAlign.center,
                               style: Theme.of(
                                 context,
@@ -964,7 +989,7 @@ class _HoldToDeleteButtonState extends State<_HoldToDeleteButton>
           ),
           const SizedBox(height: 6),
           Text(
-            'Hold for 3 seconds',
+            l10n(context).holdToDelete,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
@@ -1052,7 +1077,7 @@ class _GoalPeriodDialogState extends State<_GoalPeriodDialog> {
               _monthlyController.text != '${widget.monthlyTarget}',
       onSave: _save,
       child: AlertDialog(
-        title: const Text('Streak Goal'),
+        title: Text(l10n(context).streakGoal),
         scrollable: true,
         content: RadioGroup<GoalPeriod>(
           groupValue: _period,
@@ -1068,20 +1093,20 @@ class _GoalPeriodDialogState extends State<_GoalPeriodDialog> {
                   contentPadding: EdgeInsets.zero,
                   visualDensity: VisualDensity.compact,
                   title: Text(switch (period) {
-                    GoalPeriod.daily => 'Daily',
-                    GoalPeriod.weekly => 'Weekly',
-                    GoalPeriod.monthly => 'Monthly',
-                    _ => 'None',
+                    GoalPeriod.daily => l10n(context).daily,
+                    GoalPeriod.weekly => l10n(context).weekly,
+                    GoalPeriod.monthly => l10n(context).monthly,
+                    _ => l10n(context).none,
                   }),
                   subtitle: switch (period) {
-                    GoalPeriod.daily => const Text('Meet the daily habit goal'),
-                    GoalPeriod.weekly => const Text(
-                      '1–7 successful days each week',
+                    GoalPeriod.daily => Text(l10n(context).meetDailyGoal),
+                    GoalPeriod.weekly => Text(
+                      l10n(context).weeklySuccessfulDays,
                     ),
-                    GoalPeriod.monthly => const Text(
-                      '1–31 successful days each month',
+                    GoalPeriod.monthly => Text(
+                      l10n(context).monthlySuccessfulDays,
                     ),
-                    _ => const Text('No period goal'),
+                    _ => Text(l10n(context).noPeriodGoal),
                   },
                 ),
               if (hasTarget)
@@ -1094,8 +1119,8 @@ class _GoalPeriodDialogState extends State<_GoalPeriodDialog> {
                   decoration: InputDecoration(
                     labelText:
                         _period == GoalPeriod.weekly
-                            ? 'Successful days (1–7)'
-                            : 'Successful days (1–31)',
+                            ? l10n(context).successfulDaysWeekLabel
+                            : l10n(context).successfulDaysMonthLabel,
                   ),
                 ),
             ],
@@ -1104,11 +1129,11 @@ class _GoalPeriodDialogState extends State<_GoalPeriodDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.maybePop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n(context).cancel),
           ),
           FilledButton(
             onPressed: _isValid ? _save : null,
-            child: const Text('Save'),
+            child: Text(l10n(context).save),
           ),
         ],
       ),

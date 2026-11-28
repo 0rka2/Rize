@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit_category.dart';
 import '../theme/app_colors.dart';
 
@@ -75,18 +77,16 @@ class _CategoryPickerState extends State<_CategoryPicker> {
       context: context,
       builder:
           (context) => AlertDialog(
-            title: Text('Delete ${category.name}?'),
-            content: const Text(
-              'Saving will remove this category from every habit that uses it.',
-            ),
+            title: Text(l10n(context).deleteNamedQuestion(category.name)),
+            content: Text(l10n(context).removeCategoryNotice),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                child: Text(l10n(context).cancel),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
+                child: Text(l10n(context).delete),
               ),
             ],
           ),
@@ -111,17 +111,21 @@ class _CategoryPickerState extends State<_CategoryPicker> {
             children: [
               Expanded(
                 child: Text(
-                  _editing ? 'Edit custom categories' : 'Categories',
+                  _editing
+                      ? l10n(context).editCustomCategories
+                      : l10n(context).categories,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
               if (_editing || _customCategories.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(() => _editing = !_editing),
-                  child: Text(_editing ? 'Done' : 'Edit'),
+                  child: Text(
+                    _editing ? l10n(context).done : l10n(context).edit,
+                  ),
                 ),
               IconButton(
-                tooltip: 'Close categories',
+                tooltip: l10n(context).closeCategories,
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.close_rounded),
               ),
@@ -143,7 +147,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
                     _customCategories,
                   ),
                 )),
-            child: const Text('Save'),
+            child: Text(l10n(context).save),
           ),
         ],
       ),
@@ -154,7 +158,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Pick one or multiple categories that your habit fits in'),
+        Text(l10n(context).pickCategories),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -164,7 +168,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
               FilterChip(
                 key: ValueKey(category.id),
                 avatar: HabitCategoryIcon(category: category),
-                label: Text(category.name),
+                label: Text(categoryLabel(context, category)),
                 selected: _selectedIds.contains(category.id),
                 selectedColor: widget.color.withValues(alpha: 0.24),
                 onSelected:
@@ -178,7 +182,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
               ),
             ActionChip(
               avatar: const Icon(Icons.add, size: 18),
-              label: const Text('Create your own'),
+              label: Text(l10n(context).createYourOwn),
               onPressed: _createCategory,
             ),
           ],
@@ -188,7 +192,8 @@ class _CategoryPickerState extends State<_CategoryPicker> {
   );
 
   Widget _customCategoryList() {
-    if (_customCategories.isEmpty) return const Text('No custom categories');
+    if (_customCategories.isEmpty)
+      return Text(l10n(context).noCustomCategories);
     return ReorderableListView(
       buildDefaultDragHandles: false,
       onReorderItem:
@@ -209,14 +214,14 @@ class _CategoryPickerState extends State<_CategoryPicker> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  tooltip: 'Delete ${category.name}',
+                  tooltip: l10n(context).deleteNamed(category.name),
                   onPressed: () => _deleteCategory(category),
                   icon: const Icon(Icons.delete_outline_rounded),
                 ),
                 ReorderableDragStartListener(
                   index: index,
                   child: Tooltip(
-                    message: 'Reorder ${category.name}',
+                    message: l10n(context).reorderNamed(category.name),
                     child: const ColoredBox(
                       color: Colors.transparent,
                       child: SizedBox.square(
@@ -248,31 +253,31 @@ class _CreateCategorySheet extends StatefulWidget {
 }
 
 class _CreateCategorySheetState extends State<_CreateCategorySheet> {
-  static const _emojis = {
-    '🏷️': 'Label',
-    '🎨': 'Art',
-    '💰': 'Money',
-    '💪': 'Strength',
-    '❤️': 'Heart',
-    '🥗': 'Salad',
-    '🤝': 'Handshake',
-    '📚': 'Books',
-    '💼': 'Briefcase',
-    '☀️': 'Sun',
-    '🌙': 'Moon',
-    '🌱': 'Seedling',
-    '🧘': 'Meditation',
-    '🏃': 'Running',
-    '🚲': 'Bicycle',
-    '💧': 'Water',
-    '🎵': 'Music',
-    '🏠': 'Home',
-    '🐾': 'Paw prints',
-    '🧹': 'Broom',
-    '✈️': 'Airplane',
-    '🎯': 'Target',
-    '✨': 'Sparkles',
-    '😊': 'Smile',
+  Map<String, String> get _emojis => {
+    '🏷️': l10n(context).emojiLabel,
+    '🎨': l10n(context).art,
+    '💰': l10n(context).emojiMoney,
+    '💪': l10n(context).emojiStrength,
+    '❤️': l10n(context).emojiHeart,
+    '🥗': l10n(context).emojiSalad,
+    '🤝': l10n(context).emojiHandshake,
+    '📚': l10n(context).emojiBooks,
+    '💼': l10n(context).emojiBriefcase,
+    '☀️': l10n(context).emojiSun,
+    '🌙': l10n(context).emojiMoon,
+    '🌱': l10n(context).emojiSeedling,
+    '🧘': l10n(context).emojiMeditation,
+    '🏃': l10n(context).emojiRunning,
+    '🚲': l10n(context).emojiBicycle,
+    '💧': l10n(context).emojiWater,
+    '🎵': l10n(context).emojiMusic,
+    '🏠': l10n(context).emojiHome,
+    '🐾': l10n(context).emojiPawPrints,
+    '🧹': l10n(context).emojiBroom,
+    '✈️': l10n(context).emojiAirplane,
+    '🎯': l10n(context).emojiTarget,
+    '✨': l10n(context).emojiSparkles,
+    '😊': l10n(context).emojiSmile,
   };
 
   String _name = '';
@@ -283,7 +288,7 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
       context: context,
       builder:
           (context) => AlertDialog(
-            title: const Text('Choose an emoji'),
+            title: Text(l10n(context).chooseEmoji),
             scrollable: true,
             content: Wrap(
               children: [
@@ -314,17 +319,17 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Create Category',
+                l10n(context).createCategory,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
-              const Text('Pick an emoji and enter a name.'),
+              Text(l10n(context).pickEmojiAndName),
               const SizedBox(height: 16),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconButton.filledTonal(
-                    tooltip: 'Choose an emoji',
+                    tooltip: l10n(context).chooseEmoji,
                     onPressed: _chooseEmoji,
                     icon: Text(_emoji, style: const TextStyle(fontSize: 22)),
                   ),
@@ -338,10 +343,10 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
                           (value) => setState(() => _name = value.trim()),
                       decoration: InputDecoration(
                         border: const OutlineInputBorder(),
-                        labelText: 'Category name',
+                        labelText: l10n(context).categoryName,
                         counterText: '',
                         errorText:
-                            duplicate ? 'This category already exists.' : null,
+                            duplicate ? l10n(context).duplicateCategory : null,
                       ),
                     ),
                   ),
@@ -351,7 +356,7 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
               Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back to categories',
+                    tooltip: l10n(context).backToCategories,
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
@@ -370,7 +375,7 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
                                   emoji: _emoji,
                                 ));
                               },
-                      child: const Text('Save'),
+                      child: Text(l10n(context).save),
                     ),
                   ),
                 ],

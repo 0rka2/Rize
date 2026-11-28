@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
 
 class DayCompletion {
@@ -67,7 +69,7 @@ class _OverallScreenState extends State<OverallScreen> {
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
       children: [
         Text(
-          'Overall',
+          l10n(context).overall,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w700,
@@ -137,7 +139,7 @@ class _MonthCalendar extends StatelessWidget {
           Row(
             children: [
               IconButton(
-                tooltip: 'Previous month',
+                tooltip: l10n(context).previousMonth,
                 icon: const Icon(Icons.chevron_left_rounded),
                 onPressed: onPrevious,
               ),
@@ -151,7 +153,7 @@ class _MonthCalendar extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Next month',
+                tooltip: l10n(context).nextMonth,
                 icon: const Icon(Icons.chevron_right_rounded),
                 onPressed: onNext,
               ),
@@ -261,8 +263,10 @@ class _CalendarDay extends StatelessWidget {
       excludeSemantics: true,
       label:
           result == null
-              ? '$dateLabel, no habits due'
-              : '$dateLabel, ${result.completed} of ${result.active} habits done',
+              ? l10n(context).dateNoHabitsDue(dateLabel)
+              : l10n(
+                context,
+              ).dateHabitCompletion(dateLabel, result.completed, result.active),
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
@@ -336,9 +340,9 @@ class _CalendarLegend extends StatelessWidget {
           alignment: WrapAlignment.center,
           children: [
             for (final (value, label) in [
-              (1.0, 'All done'),
-              (0.0, 'None done'),
-              (null, 'None due'),
+              (1.0, l10n(context).allDone),
+              (0.0, l10n(context).noneDone),
+              (null, l10n(context).noneDue),
             ])
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -388,9 +392,9 @@ class _MonthlySummary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Month completion', style: caption),
+                Text(l10n(context).monthCompletion, style: caption),
                 Text(
-                  active == 0 ? '—' : '${(100 * completed / active).round()}%',
+                  active == 0 ? '—' : percent(context, completed / active),
                   style: theme.headlineMedium?.copyWith(
                     color: colors.primary,
                     fontWeight: FontWeight.w800,
@@ -398,8 +402,8 @@ class _MonthlySummary extends StatelessWidget {
                 ),
                 Text(
                   active == 0
-                      ? 'No habit activity this month'
-                      : '$completed of $active habit-days complete',
+                      ? l10n(context).noActivityMonth
+                      : l10n(context).habitDaysComplete(completed, active),
                   style: caption,
                 ),
               ],
@@ -420,12 +424,12 @@ class _MonthlySummary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$perfectDays',
+                    decimal(context, perfectDays),
                     style: theme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text('Days you hit every goal', style: caption),
+                  Text(l10n(context).perfectDays, style: caption),
                 ],
               ),
             ),
@@ -472,7 +476,7 @@ class _DayBreakdown extends StatelessWidget {
                     Expanded(
                       flex: 3,
                       child: Text(
-                        isToday ? 'Today · $date' : date,
+                        isToday ? l10n(context).todayWithDate(date) : date,
                         style: theme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -483,7 +487,9 @@ class _DayBreakdown extends StatelessWidget {
                       Expanded(
                         flex: 2,
                         child: Text(
-                          '${result.completed} of ${result.active} done',
+                          l10n(
+                            context,
+                          ).fractionDone(result.completed, result.active),
                           textAlign: TextAlign.end,
                           style: theme.labelLarge?.copyWith(
                             color: colors.primary,
@@ -497,7 +503,7 @@ class _DayBreakdown extends StatelessWidget {
               if (result == null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'No habits were due on this day.',
+                  l10n(context).noHabitsDue,
                   style: TextStyle(color: colors.onSurfaceVariant),
                 ),
               ],
@@ -512,11 +518,11 @@ class _DayBreakdown extends StatelessWidget {
             color: colors.onSurfaceVariant.withValues(alpha: 0.2),
           ),
           if (result.done.isNotEmpty)
-            ..._habitCards(context, 'Done', result.done),
+            ..._habitCards(context, l10n(context).done, result.done),
           if (result.remaining.isNotEmpty)
             ..._habitCards(
               context,
-              isToday ? 'Still to do' : 'Missed',
+              isToday ? l10n(context).stillToDo : l10n(context).missed,
               result.remaining,
             ),
         ],

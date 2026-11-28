@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../l10n/localized.dart';
 import 'package:flutter/services.dart';
 
 import '../data/habit_repository.dart';
@@ -20,13 +22,15 @@ String _formatCount(double value) =>
     value == value.truncateToDouble() ? value.toInt().toString() : '$value';
 
 enum _HabitView {
-  progressBars('Progress bars'),
-  heatmaps('Heatmaps'),
-  lastFiveDays('Last 5 days');
+  progressBars,
+  heatmaps,
+  lastFiveDays;
 
-  const _HabitView(this.label);
-
-  final String label;
+  String label(BuildContext context) => switch (this) {
+    _HabitView.progressBars => l10n(context).progressBars,
+    _HabitView.heatmaps => l10n(context).heatmaps,
+    _HabitView.lastFiveDays => l10n(context).lastFiveDays,
+  };
 }
 
 class HomeScreen extends StatefulWidget {
@@ -450,7 +454,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final categoryEmptyMessage =
         selectedCategory == null
             ? null
-            : 'No matching habits in ${selectedCategory.name}';
+            : l10n(
+              context,
+            ).noMatchingHabits(categoryLabel(context, selectedCategory));
     final showHabitMenus = !_isLoading && unarchivedHabits.isNotEmpty;
 
     return _buildTabs(
@@ -505,7 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       children: [
                         PopupMenuButton<_HabitView>(
-                          tooltip: 'Change habit view',
+                          tooltip: l10n(context).changeHabitView,
                           onSelected:
                               (view) => setState(() {
                                 if (showRecentDays ||
@@ -520,10 +526,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   CheckedPopupMenuItem(
                                     value: view,
                                     checked: _habitView == view,
-                                    child: Text(view.label),
+                                    child: Text(view.label(context)),
                                   ),
                               ],
-                          child: const _HabitMenuLabel('View'),
+                          child: _HabitMenuLabel(l10n(context).view),
                         ),
                         if (categories.isNotEmpty) ...[
                           const SizedBox(width: 8),
@@ -536,7 +542,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 children: [
                                   for (final category in categories)
                                     _CategoryFilterChip(
-                                      label: category.name,
+                                      label: categoryLabel(context, category),
                                       icon: HabitCategoryIcon(
                                         category: category,
                                       ),
@@ -568,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   sliver: SliverToBoxAdapter(
                     child: Text(
-                      'Read-only · Tracking is available for the past $_editablePastDays days.',
+                      l10n(context).readOnlyTracking(_editablePastDays),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -590,8 +596,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       emptyMessage:
                           categoryEmptyMessage ??
                           (_completionFilter == HabitCompletionFilter.done
-                              ? 'No done habits today'
-                              : 'No unfinished habits today'),
+                              ? l10n(context).noDoneToday
+                              : l10n(context).noUnfinishedToday),
                       isActiveOn:
                           (habit, date) => habit.isActiveOn(date, today: today),
                       onOpenHabit: _openDetails,
@@ -607,7 +613,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child:
                       isToday && unarchivedHabits.isEmpty
                           ? _EmptyState(onAddHabit: _openAddHabit)
-                          : const Center(child: Text('No habits on this date')),
+                          : Center(child: Text(l10n(context).noHabitsOnDate)),
                 )
               else if (visibleHabits.isEmpty)
                 SliverFillRemaining(
@@ -616,8 +622,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       categoryEmptyMessage ??
                           (_completionFilter == HabitCompletionFilter.done
-                              ? 'No done habits on this date'
-                              : 'No unfinished habits on this date'),
+                              ? l10n(context).noDoneOnDate
+                              : l10n(context).noUnfinishedOnDate),
                     ),
                   ),
                 )
@@ -709,19 +715,19 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: const Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded, color: colors.primary),
-            label: 'Habits',
+            label: l10n(context).habits,
           ),
           NavigationDestination(
             icon: const Icon(Icons.bar_chart_rounded),
             selectedIcon: Icon(Icons.bar_chart_rounded, color: colors.primary),
-            label: 'Overall',
-            tooltip: 'Overall performance',
+            label: l10n(context).overall,
+            tooltip: l10n(context).overallPerformance,
           ),
           if (settings != null)
             NavigationDestination(
               icon: const Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings_rounded, color: colors.primary),
-              label: 'Settings',
+              label: l10n(context).settings,
             ),
         ],
       ),
@@ -876,7 +882,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   }
 
   void _readCount(String value) {
-    final parsed = double.tryParse(value);
+    final parsed = parseDecimal(value);
     setState(() => _count = (parsed ?? 0).clamp(0, 999999).toDouble());
   }
 
@@ -923,11 +929,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   Future<void> _saveNote() async {
     if (_isSaving) return;
     if (_note.isEmpty && !canCreateHabitNoteOn(widget.today)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('New notes cannot be added for future dates.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n(context).futureNoteError)));
       return;
     }
     final note = _noteController.text.trim();
@@ -943,9 +947,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your note could not be saved.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n(context).noteSaveError)));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -999,8 +1003,8 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final accent = Color(_habit.colorValue);
-    final unit = _habit.unit.isEmpty ? 'times' : _habit.unit;
-    final percent = (_progress * 100).round();
+    final savedUnit = trackingUnit(context, _habit);
+    final unit = savedUnit.isEmpty ? l10n(context).times : savedUnit;
     final isToday = dayKey(widget.today) == dayKey(DateTime.now());
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -1093,7 +1097,11 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                               ),
                             const SizedBox(height: 3),
                             Text(
-                              '${isToday ? 'Today  ·  ' : ''}${_dateLabel(widget.today)}',
+                              isToday
+                                  ? l10n(
+                                    context,
+                                  ).todayTrackingDate(_dateLabel(widget.today))
+                                  : _dateLabel(widget.today),
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: colors.onSurfaceVariant),
                             ),
@@ -1101,7 +1109,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: l10n(context).close,
                         onPressed: _isSaving ? null : _requestClose,
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -1115,7 +1123,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       children: [
                         _stepButton(
                           Icons.remove_rounded,
-                          'Decrease amount',
+                          l10n(context).decreaseAmount,
                           () => _setCount(_count - 1),
                         ),
                         const SizedBox(width: 10),
@@ -1153,7 +1161,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                         _habit.trackingMode ==
                                                 TrackingMode.measure
                                             ? FilteringTextInputFormatter.allow(
-                                              RegExp(r'[0-9.]'),
+                                              RegExp(r'[0-9.,]'),
                                             )
                                             : FilteringTextInputFormatter
                                                 .digitsOnly,
@@ -1190,7 +1198,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         const SizedBox(width: 10),
                         _stepButton(
                           Icons.add_rounded,
-                          'Increase amount',
+                          l10n(context).increaseAmount,
                           () => _setCount(_count + 1),
                         ),
                       ],
@@ -1218,7 +1226,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         ),
                       ),
                       Text(
-                        '$percent%',
+                        percent(context, _progress),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
@@ -1247,14 +1255,17 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         if (!_isQuit) ...[
                           Expanded(
                             child: _quickButton(
-                              'Goal',
+                              l10n(context).goal,
                               () => _setCount(_habit.target),
                             ),
                           ),
                           const SizedBox(width: 8),
                         ],
                         Expanded(
-                          child: _quickButton('Reset', () => _setCount(0)),
+                          child: _quickButton(
+                            l10n(context).reset,
+                            () => _setCount(0),
+                          ),
                         ),
                       ],
                     ),
@@ -1271,11 +1282,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText:
-                            isToday ? "Today's note" : 'Note for this date',
+                            isToday
+                                ? l10n(context).todaysNote
+                                : l10n(context).noteForDate,
                         hintText:
                             isToday
-                                ? 'Add a note about today'
-                                : 'Add a note for this date',
+                                ? l10n(context).addNoteAboutToday
+                                : l10n(context).addNoteForThisDate,
                         border: const OutlineInputBorder(),
                       ),
                     ),
@@ -1284,7 +1297,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       child: TextButton.icon(
                         onPressed: _isSaving ? null : _saveNote,
                         icon: const Icon(Icons.save_rounded),
-                        label: const Text('Save note'),
+                        label: Text(l10n(context).saveNote),
                       ),
                     ),
                   ],
@@ -1293,7 +1306,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        'Your check-in could not be saved. Please try again.',
+                        l10n(context).checkInSaveError,
                         style: TextStyle(color: colors.error),
                       ),
                     ),
@@ -1305,8 +1318,10 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         key: const Key('tracking-note'),
                         tooltip:
                             _isEditingNote
-                                ? 'Editing note'
-                                : (_note.isEmpty ? 'Add note' : 'Edit note'),
+                                ? l10n(context).editingNote
+                                : (_note.isEmpty
+                                    ? l10n(context).addNote
+                                    : l10n(context).editNote),
                         onPressed:
                             !_isSaving &&
                                     !_isEditingNote &&
@@ -1336,7 +1351,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                               shape: const StadiumBorder(),
                             ),
                             child: Text(
-                              _isSaving ? 'Saving…' : _saveLabel(unit),
+                              _isSaving
+                                  ? l10n(context).saving
+                                  : _saveLabel(unit),
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
@@ -1360,7 +1377,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     children: [
       Expanded(
         child: _quickButton(
-          _isQuit ? 'Slip-free' : 'Not done',
+          _isQuit ? l10n(context).slipFree : l10n(context).notDone,
           () => _setCount(0),
           selected: _count == 0,
         ),
@@ -1368,7 +1385,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
       const SizedBox(width: 10),
       Expanded(
         child: _quickButton(
-          _isQuit ? 'Slip recorded' : 'Done',
+          _isQuit ? l10n(context).slipRecorded : l10n(context).done,
           () => _setCount(1),
           selected: _count > 0,
         ),
@@ -1423,42 +1440,25 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   );
 
   String _goalLabel(String unit) {
-    if (_hasSavedNoteSlip) return 'Slip recorded';
+    if (_hasSavedNoteSlip) return l10n(context).slipRecorded;
     if (_isQuit && _habit.hasQuitLimit) {
-      return 'Stay under ${_formatCount(_habit.quitLimit)} $unit';
+      return l10n(context).stayUnder(decimal(context, _habit.quitLimit), unit);
     }
-    if (_isQuit) return 'Goal 0 $unit';
-    return 'Goal ${_formatCount(_goal)} $unit';
+    if (_isQuit) return l10n(context).goalZero(unit);
+    return l10n(context).goalAmount(decimal(context, _goal), unit);
   }
 
   String _saveLabel(String unit) {
     if (_isYesNo) {
       final selected = _count > 0;
       return _isQuit
-          ? (selected ? 'Save slip' : 'Save slip-free day')
-          : (selected ? 'Save as done' : 'Save as not done');
+          ? (selected ? l10n(context).saveSlip : l10n(context).saveSlipFree)
+          : (selected ? l10n(context).saveAsDone : l10n(context).saveAsNotDone);
     }
-    return 'Save ${_formatCount(_count)} $unit';
+    return l10n(context).saveAmount(decimal(context, _count), unit);
   }
 
-  String _dateLabel(DateTime date) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]}';
-  }
+  String _dateLabel(DateTime date) => trackingDate(context, date);
 }
 
 class _HabitCard extends StatelessWidget {
@@ -1484,39 +1484,51 @@ class _HabitCard extends StatelessWidget {
   final VoidCallback? onEditLog;
   final VoidCallback? onTrack;
 
-  String _progressLabel(double amount, double threshold, bool complete) {
+  String _progressLabel(
+    BuildContext context,
+    double amount,
+    double threshold,
+    bool complete,
+  ) {
     final isYesNo = habit.trackingMode == TrackingMode.yesNo;
     final status = switch (habit.type) {
-      HabitType.build when isYesNo => complete ? 'Completed' : 'Not completed',
+      HabitType.build when isYesNo =>
+        complete ? l10n(context).completed : l10n(context).notCompleted,
       HabitType.build => null,
       HabitType.quit when habit.isQuitSlipOn(day) =>
         habit.hasQuitLimit && !habit.hasNoteSlipOn(day)
-            ? 'Limit reached'
-            : 'Slip recorded',
-      HabitType.quit when !complete => 'Not started',
-      HabitType.quit when habit.hasQuitLimit => 'Under limit',
-      HabitType.quit => 'Slip-free',
+            ? l10n(context).limitReached
+            : l10n(context).slipRecorded,
+      HabitType.quit when !complete => l10n(context).notStarted,
+      HabitType.quit when habit.hasQuitLimit => l10n(context).underLimit,
+      HabitType.quit => l10n(context).slipFree,
     };
 
     final details = [if (status != null) status];
     if (!isYesNo) {
-      final savedUnit = habit.unit.trim();
-      final unit = savedUnit.isEmpty ? 'times' : savedUnit;
-      details.add('${_formatCount(amount)} / ${_formatCount(threshold)} $unit');
+      final savedUnit = trackingUnit(context, habit).trim();
+      final unit = savedUnit.isEmpty ? l10n(context).times : savedUnit;
+      details.add(
+        '${decimal(context, amount)} / ${decimal(context, threshold)} $unit',
+      );
     }
-    return '${details.join(' · ')}${isToday ? ' today' : ''}';
+    return isToday
+        ? l10n(context).statusToday(details.join(' · '))
+        : details.join(' · ');
   }
 
-  String _trackTooltip(bool complete) {
-    if (onTrack == null) return 'Tracking unavailable for this date';
+  String _trackTooltip(BuildContext context, bool complete) {
+    if (onTrack == null) return l10n(context).trackingUnavailable;
     if (habit.trackingMode != TrackingMode.yesNo) {
-      return isToday ? 'Track today' : 'Track this date';
+      return isToday ? l10n(context).trackToday : l10n(context).trackDate;
     }
     if (habit.type == HabitType.build) {
-      return complete ? 'Mark incomplete' : 'Mark complete';
+      return complete
+          ? l10n(context).markIncomplete
+          : l10n(context).markComplete;
     }
-    if (complete) return 'Record a slip';
-    return isToday ? 'Clear today’s slip' : 'Clear slip';
+    if (complete) return l10n(context).recordSlip;
+    return isToday ? l10n(context).clearTodaySlip : l10n(context).clearSlip;
   }
 
   @override
@@ -1566,11 +1578,7 @@ class _HabitCard extends StatelessWidget {
                       color: color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(17),
                     ),
-                    child: Icon(
-                      habitIcon(habit.icon),
-                      color: color,
-                      size: 27,
-                    ),
+                    child: Icon(habitIcon(habit.icon), color: color, size: 27),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1586,7 +1594,7 @@ class _HabitCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          _progressLabel(amount, threshold, complete),
+                          _progressLabel(context, amount, threshold, complete),
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: colors.onSurfaceVariant),
                         ),
@@ -1605,8 +1613,8 @@ class _HabitCard extends StatelessWidget {
                         child: IconButton.filled(
                           tooltip:
                               compact
-                                  ? 'Log ${habit.name}'
-                                  : _trackTooltip(complete),
+                                  ? l10n(context).logHabit(habit.name)
+                                  : _trackTooltip(context, complete),
                           onPressed: checkIn,
                           onLongPress: compact ? null : onEditLog,
                           style: IconButton.styleFrom(
@@ -1627,7 +1635,7 @@ class _HabitCard extends StatelessWidget {
                                   ? FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      _formatCount(amount),
+                                      decimal(context, amount),
                                       style: const TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w700,
@@ -1705,7 +1713,7 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         Text(
-          'Small steps start here',
+          l10n(context).emptyHabitsTitle,
           textAlign: TextAlign.center,
           style: Theme.of(
             context,
@@ -1713,7 +1721,7 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Choose one thing you’d like to make part of your day.',
+          l10n(context).emptyHabitsSubtitle,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1723,7 +1731,7 @@ class _EmptyState extends StatelessWidget {
         FilledButton.icon(
           onPressed: onAddHabit,
           icon: const Icon(Icons.add_rounded),
-          label: const Text('Add your first habit'),
+          label: Text(l10n(context).addFirstHabit),
         ),
       ],
     ),
@@ -1742,7 +1750,7 @@ class _StorageMessage extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(
-      'Your changes may not have been saved. Please try again.',
+      l10n(context).storageError,
       style: TextStyle(color: Theme.of(context).colorScheme.primary),
     ),
   );

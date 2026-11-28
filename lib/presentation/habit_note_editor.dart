@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../data/habit_repository.dart';
 import '../domain/habit.dart';
 import '../theme/app_colors.dart';
@@ -96,12 +98,12 @@ class _NoteEditorState extends State<_NoteEditor> {
   Future<void> _save() async {
     if (_saving) return;
     if (_existingNote == null && !canCreateHabitNoteOn(_day)) {
-      setState(() => _error = 'New notes cannot be added for future dates.');
+      setState(() => _error = l10n(context).futureNoteError);
       return;
     }
     final content = _controller.text.trim();
     if (_existingNote == null && content.isEmpty) {
-      setState(() => _error = 'Write a note before saving.');
+      setState(() => _error = l10n(context).emptyNoteError);
       return;
     }
 
@@ -116,7 +118,7 @@ class _NoteEditorState extends State<_NoteEditor> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Your note could not be saved. Please try again.';
+        _error = l10n(context).noteSaveRetry;
       });
     }
   }
@@ -130,7 +132,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     });
     try {
       final updated = await onSetSlip(_day, isSlip);
-      if (updated == null) throw StateError('Unable to save slip status');
+      if (updated == null) throw StateError(l10n(context).slipSaveErrorTitle);
       if (!mounted) return;
       setState(() {
         _habit = updated;
@@ -140,7 +142,7 @@ class _NoteEditorState extends State<_NoteEditor> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Your slip status could not be saved. Please try again.';
+        _error = l10n(context).slipSaveError;
       });
     }
   }
@@ -156,8 +158,8 @@ class _NoteEditorState extends State<_NoteEditor> {
       maxLines: 6,
       maxLength: 500,
       textCapitalization: TextCapitalization.sentences,
-      decoration: const InputDecoration(
-        hintText: 'What went well? What got in the way?',
+      decoration: InputDecoration(
+        hintText: l10n(context).notePrompt,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
@@ -165,7 +167,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     );
     final saveButton = FilledButton(
       onPressed: _saving ? null : _save,
-      child: Text(_saving ? 'Saving…' : 'Save'),
+      child: Text(_saving ? l10n(context).saving : l10n(context).save),
     );
     final error = _error;
     final errorText =
@@ -197,7 +199,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: IconButton(
-                            tooltip: 'Back to note',
+                            tooltip: l10n(context).backToNote,
                             onPressed:
                                 () => setState(() => _choosingDate = false),
                             icon: const Icon(Icons.arrow_back_rounded),
@@ -222,11 +224,11 @@ class _NoteEditorState extends State<_NoteEditor> {
                           title: Text(habit.name),
                           subtitle: Text(
                             DateUtils.isSameDay(_day, DateTime.now())
-                                ? 'Today'
+                                ? l10n(context).today
                                 : dateLabel,
                           ),
                           trailing: IconButton(
-                            tooltip: 'Close note editor',
+                            tooltip: l10n(context).closeNoteEditor,
                             onPressed:
                                 _saving
                                     ? null
@@ -241,7 +243,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                           children: [
                             if (widget.allowDateChange) ...[
                               IconButton.filledTonal(
-                                tooltip: 'Choose note date',
+                                tooltip: l10n(context).chooseNoteDate,
                                 onPressed:
                                     _saving
                                         ? null
@@ -259,7 +261,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                         if (habit.type == HabitType.quit)
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('Mark as slip'),
+                            title: Text(l10n(context).markAsSlip),
                             value: habit.isQuitSlipOn(_day),
                             activeTrackColor: color,
                             activeThumbColor: AppColors.offWhite,

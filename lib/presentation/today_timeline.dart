@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
 
 enum HabitCompletionFilter {
-  all('All'),
-  done('Done'),
-  notDone('Not done');
+  all,
+  done,
+  notDone;
 
-  const HabitCompletionFilter(this.label);
-
-  final String label;
+  String label(BuildContext context) => switch (this) {
+    HabitCompletionFilter.all => l10n(context).all,
+    HabitCompletionFilter.done => l10n(context).done,
+    HabitCompletionFilter.notDone => l10n(context).notDone,
+  };
 }
 
 class TodayTimeline extends StatefulWidget {
@@ -39,21 +43,6 @@ class TodayTimeline extends StatefulWidget {
 }
 
 class _TodayTimelineState extends State<TodayTimeline> {
-  static const _monthNames = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-
   final _weeks = PageController(keepPage: false);
   int _visibleWeekOffset = 0;
 
@@ -82,7 +71,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
     final String title;
     final String? subtitle;
     if (isCurrentWeek) {
-      title = 'Today';
+      title = l10n(context).today;
       subtitle = dates.formatMonthYear(widget.today);
     } else if (start.year != end.year) {
       title = '${dates.formatShortDate(start)} – ${dates.formatShortDate(end)}';
@@ -92,7 +81,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
           '${dates.formatShortMonthDay(start)} – ${dates.formatShortMonthDay(end)}';
       subtitle = dates.formatYear(end);
     } else {
-      title = _monthNames[start.month - 1];
+      title = monthName(context, start);
       subtitle =
           '${dates.formatDecimal(start.day)} – '
           '${dates.formatDecimal(end.day)}, ${dates.formatYear(end)}';
@@ -122,7 +111,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
                   ),
                 ),
                 child: Tooltip(
-                  message: isCurrentWeek ? '' : 'Back to today',
+                  message: isCurrentWeek ? '' : l10n(context).backToToday,
                   child: Column(
                     children: [
                       Text(
@@ -151,7 +140,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: IconButton.filled(
-                  tooltip: 'Add habit',
+                  tooltip: l10n(context).addHabit,
                   onPressed: widget.onAddHabit,
                   icon: const Icon(Icons.add_rounded, size: 28),
                   style: IconButton.styleFrom(
@@ -208,7 +197,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
   }
 
   Widget _filterMenu() => PopupMenuButton<HabitCompletionFilter>(
-    tooltip: 'Filter habits',
+    tooltip: l10n(context).filterHabits,
     constraints: const BoxConstraints(minWidth: 180, maxWidth: 240),
     onSelected: widget.onFilterChanged,
     itemBuilder:
@@ -217,7 +206,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
             CheckedPopupMenuItem<HabitCompletionFilter>(
               value: filter,
               checked: widget.filter == filter,
-              child: Text(filter.label),
+              child: Text(filter.label(context)),
             ),
         ],
     child: Container(
@@ -235,7 +224,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  widget.filter.label,
+                  widget.filter.label(context),
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.primary,
                   ),
@@ -264,8 +253,6 @@ class _TimelineDay extends StatelessWidget {
     required this.onSelectDay,
   });
 
-  static const _weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-
   final DateTime day;
   final DateTime today;
   final DateTime selectedDay;
@@ -291,8 +278,11 @@ class _TimelineDay extends StatelessWidget {
     final summary =
         completion == null
             ? null
-            : '${(progress * 100).round()}% complete '
-                '(${completion.completed} of ${completion.active} habits)';
+            : l10n(context).completionSummary(
+              (progress * 100).round(),
+              completion.completed,
+              completion.active,
+            );
     final pill = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
     );
@@ -304,7 +294,7 @@ class _TimelineDay extends StatelessWidget {
         button: true,
         selected: selected,
         enabled: !future,
-        label: day == today ? 'Today, $fullDate' : fullDate,
+        label: day == today ? l10n(context).todayDate(fullDate) : fullDate,
         value: summary,
         onTap: onTap,
         excludeSemantics: true,
@@ -325,12 +315,18 @@ class _TimelineDay extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    _weekdays[day.weekday - 1],
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      color: weekdayColor,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        shortWeekday(context, day.weekday, compact: true),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.3,
+                          color: weekdayColor,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
