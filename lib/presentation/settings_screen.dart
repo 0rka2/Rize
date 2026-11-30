@@ -84,17 +84,14 @@ class SettingsScreen extends StatelessWidget {
                   _SettingsTile(
                     title: strings.habitReminders,
                     icon: Icons.notifications_outlined,
-                    accent: Color(0xFF59C4D6),
                   ),
                   _SettingsTile(
                     title: strings.backupRestore,
                     icon: Icons.backup_outlined,
-                    accent: Color(0xFF77AAEE),
                   ),
                   _SettingsTile(
                     title: strings.language,
                     icon: Icons.translate_rounded,
-                    accent: Color(0xFFB09AEF),
                     status: language.label(strings),
                     onTap:
                         () => _openPage(
@@ -120,13 +117,11 @@ class SettingsScreen extends StatelessWidget {
                   _SettingsTile(
                     title: strings.help,
                     icon: Icons.help_outline,
-                    accent: Color(0xFFEC91B2),
                     onTap: () => _openPage(context, const HelpScreen()),
                   ),
                   _SettingsTile(
                     title: strings.rateApp,
                     icon: Icons.star_outline,
-                    accent: Color(0xFFE6B75E),
                   ),
                 ],
               ),
@@ -137,7 +132,6 @@ class SettingsScreen extends StatelessWidget {
                   _SettingsTile(
                     title: strings.visitWebsite,
                     icon: Icons.language_outlined,
-                    accent: Color(0xFF65CCA3),
                   ),
                 ],
               ),
@@ -331,14 +325,12 @@ class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     required this.title,
     required this.icon,
-    this.accent,
     this.status,
     this.onTap,
   });
 
   final String title;
   final IconData icon;
-  final Color? accent;
   final String? status;
   final VoidCallback? onTap;
 
@@ -346,11 +338,7 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final tint = accent ?? colors.primary;
-    final iconColor =
-        theme.brightness == Brightness.light
-            ? Color.alphaBlend(colors.onSurface.withValues(alpha: 0.45), tint)
-            : tint;
+    final tint = colors.primary;
     final statusText =
         status ?? (onTap == null ? l10n(context).comingSoon : null);
     final statusLabel =
@@ -381,7 +369,7 @@ class _SettingsTile extends StatelessWidget {
               color: tint.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: iconColor, size: 20),
+            child: Icon(icon, color: tint, size: 20),
           ),
           title: Text(
             title,

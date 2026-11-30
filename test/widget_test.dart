@@ -492,6 +492,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.hitTestable(), findsOneWidget);
     expectThemeLabel('Light');
+    final colors = Theme.of(tester.element(settings)).colorScheme;
+    expect(colors.primary, const Color(0xFFF28500));
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.palette_outlined)).color,
+      colors.primary,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1824,8 +1830,8 @@ void main() {
     await tester.pumpAndSettle();
     final trend = find.text('Trending');
     expect(find.text('Habit detail'), findsOneWidget);
-    expect(find.textContaining('Completed this month ·'), findsOneWidget);
-    expect(find.text('Best streak · 2 days'), findsOneWidget);
+    expect(find.textContaining('Completed this month ·'), findsNothing);
+    expect(find.textContaining('Best streak ·'), findsNothing);
     expect(find.text('History').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Previous month').hitTestable(), findsOneWidget);
     expect(trend.hitTestable(), findsNothing);

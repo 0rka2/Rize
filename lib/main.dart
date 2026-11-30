@@ -70,7 +70,8 @@ class _RizeAppState extends State<RizeApp> {
 
   static final _lightTheme = _buildTheme(
     const ColorScheme.light(
-      primary: Color(0xFFF28500),
+      primary: AppColors.lightPrimary,
+      onPrimary: AppColors.carbon,
       secondary: Color(0xFF246844),
       surface: Colors.white,
       onSurface: AppColors.carbon,

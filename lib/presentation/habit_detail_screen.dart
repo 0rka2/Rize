@@ -272,18 +272,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final heatmapStart = _heatmapStart(today);
     final streak = _habit.calendarDayStreak(today);
-    final bestStreak = _habit.bestCalendarDayStreak(today);
-    final monthlyDays = _habit.successfulDaysInPeriod(
-      today,
-      GoalPeriod.monthly,
-      today: today,
-    );
-    final monthlyLabel = switch (_habit.type) {
-      HabitType.build => l10n(context).completedThisMonth,
-      HabitType.quit when _habit.hasQuitLimit =>
-        l10n(context).daysUnderLimitThisMonth,
-      HabitType.quit => l10n(context).slipFreeThisMonth,
-    };
     final (goalTitle, goalLabel, goalReached) = _repeatProgress(
       context,
       _habit,
@@ -366,24 +354,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               goalLabel: goalLabel,
               goalReached: goalReached,
               color: color,
-            ),
-            const SizedBox(height: 8),
-            DefaultTextStyle.merge(
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    l10n(
-                      context,
-                    ).bestStreak(l10n(context).dayCount(bestStreak)),
-                  ),
-                  Text('$monthlyLabel · ${decimal(context, monthlyDays)}'),
-                ],
-              ),
             ),
             const SizedBox(height: 12),
             Semantics(
