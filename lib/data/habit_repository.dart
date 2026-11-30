@@ -8,7 +8,8 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 11;
+  static const _databaseVersion = 12;
+  static const _welcomeSeenKey = 'welcome_seen';
   static const _createAppSettings = '''
     CREATE TABLE app_settings (
       key TEXT PRIMARY KEY,
@@ -197,6 +198,10 @@ class HabitRepository {
         if (oldVersion < 11) {
           await database.execute(_createAppSettings);
         }
+        if (oldVersion < 12) {
+          // Existing installations already started using Rize.
+          await _saveWelcomeSeen(database);
+        }
       },
     );
   }
@@ -210,6 +215,18 @@ class HabitRepository {
 
   Future<void> saveLanguage(String language) =>
       _saveAppSetting('language', language);
+
+  Future<bool> loadWelcomeSeen() async =>
+      await _loadAppSetting(_welcomeSeenKey) == 'true';
+
+  Future<void> saveWelcomeSeen() async => _saveWelcomeSeen(await _db);
+
+  static Future<void> _saveWelcomeSeen(DatabaseExecutor database) async {
+    await database.insert('app_settings', {
+      'key': _welcomeSeenKey,
+      'value': 'true',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   Future<String?> _loadAppSetting(String key) async {
     final database = await _db;

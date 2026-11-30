@@ -27,6 +27,7 @@ class _MemoryHabitRepository extends HabitRepository {
   String? savedThemeMode;
   String? savedLanguage;
   bool failSavingLanguage = false;
+  bool welcomeSeen = false;
 
   @override
   Future<void> saveThemeMode(String mode) async => savedThemeMode = mode;
@@ -39,6 +40,12 @@ class _MemoryHabitRepository extends HabitRepository {
     if (failSavingLanguage) throw StateError('Unable to save language');
     savedLanguage = language;
   }
+
+  @override
+  Future<bool> loadWelcomeSeen() async => welcomeSeen;
+
+  @override
+  Future<void> saveWelcomeSeen() async => welcomeSeen = true;
 
   @override
   Future<List<Habit>> loadHabits() async => habits;
@@ -229,24 +236,22 @@ void main() {
       await tester.pumpAndSettle();
 
       Finder languageTile(String label) => find.widgetWithText(ListTile, label);
-      Future<void> choose(String title, String choice) async {
+      Future<void> openLanguagePage(String title) async {
         await tester.tap(languageTile(title));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(SimpleDialogOption, choice));
+        expect(find.widgetWithText(AppBar, title), findsOneWidget);
+      }
+
+      Future<void> choose(String choice) async {
+        await tester.tap(languageTile(choice));
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(languageTile('Sprache'));
-      await tester.pumpAndSettle();
+      await openLanguagePage('Sprache');
       expect(
         tester
-            .widgetList<SimpleDialogOption>(find.byType(SimpleDialogOption))
-            .map(
-              (option) =>
-                  ((option.child as Row).children.first as Expanded).child,
-            )
-            .cast<Text>()
-            .map((label) => label.data),
+            .widgetList<ListTile>(find.byType(ListTile))
+            .map((option) => (option.title as Text).data),
         [
           'Systemstandard',
           'Deutsch',
@@ -257,9 +262,27 @@ void main() {
           '日本語',
         ],
       );
-      await tester.tap(find.widgetWithText(SimpleDialogOption, 'Español'));
-      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ListTile>(languageTile('Systemstandard')).selected,
+        isTrue,
+      );
+      await choose('Español');
       expect(repository.savedLanguage, 'es');
+      expect(find.widgetWithText(AppBar, 'Idioma'), findsOneWidget);
+      expect(tester.widget<ListTile>(languageTile('Español')).selected, isTrue);
+
+      repository.failSavingLanguage = true;
+      await choose('English');
+      expect(repository.savedLanguage, 'es');
+      expect(tester.widget<ListTile>(languageTile('Español')).selected, isTrue);
+      expect(
+        find.text('No se pudo guardar el idioma. Inténtalo de nuevo.'),
+        findsOneWidget,
+      );
+      repository.failSavingLanguage = false;
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen).hitTestable(), findsOneWidget);
       expect(
         find.descendant(
@@ -268,15 +291,6 @@ void main() {
         ),
         findsOneWidget,
       );
-
-      repository.failSavingLanguage = true;
-      await choose('Idioma', 'English');
-      expect(repository.savedLanguage, 'es');
-      expect(
-        find.text('No se pudo guardar el idioma. Inténtalo de nuevo.'),
-        findsOneWidget,
-      );
-      repository.failSavingLanguage = false;
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
@@ -294,10 +308,18 @@ void main() {
       );
       await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
       await tester.pumpAndSettle();
-      await choose('Idioma', 'Predeterminado del sistema');
+      await openLanguagePage('Idioma');
+      await choose('Predeterminado del sistema');
       expect(repository.savedLanguage, 'system');
-      expect(languageTile('Sprache'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Sprache'), findsOneWidget);
+      expect(
+        tester.widget<ListTile>(languageTile('Systemstandard')).selected,
+        isTrue,
+      );
       dispatcher.localesTestValue = const [Locale('it')];
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Language'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(languageTile('Language'), findsOneWidget);
     },
@@ -400,13 +422,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final settings = find.byType(SettingsScreen);
-    Brightness brightness() => Theme.of(tester.element(settings)).brightness;
     expect(find.text('APP'), findsOneWidget);
     expect(find.text('ABOUT'), findsOneWidget);
     for (final label in [
       'Habit reminders',
       'Backup & restore',
-      'Help',
       'Rate the app',
       'Visit website',
     ]) {
@@ -424,20 +444,32 @@ void main() {
     await tester.pumpAndSettle();
 
     final themeTile = find.widgetWithText(ListTile, 'Theme');
+    final themePage = find.widgetWithText(AppBar, 'Theme');
+    Brightness brightness() => Theme.of(tester.element(themePage)).brightness;
     void expectThemeLabel(String label) => expect(
       find.descendant(of: themeTile, matching: find.text(label)),
       findsOneWidget,
     );
     Future<void> selectTheme(String label) async {
-      await tester.tap(themeTile);
+      final option = find.widgetWithText(ListTile, label);
+      await tester.tap(option);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SimpleDialogOption, label));
-      await tester.pumpAndSettle();
-      expectThemeLabel(label);
+      expect(tester.widget<ListTile>(option).selected, isTrue);
+      expect(
+        find.descendant(of: option, matching: find.byIcon(Icons.check_rounded)),
+        findsOneWidget,
+      );
     }
 
-    expect(brightness(), Brightness.dark);
     expectThemeLabel('Dark');
+    await tester.tap(themeTile);
+    await tester.pumpAndSettle();
+    expect(themePage, findsOneWidget);
+    expect(brightness(), Brightness.dark);
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, 'Dark')).selected,
+      isTrue,
+    );
     await selectTheme('Light');
     expect(brightness(), Brightness.light);
     expect(repository.savedThemeMode, 'light');
@@ -449,12 +481,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.dark);
 
-    await selectTheme('Dark');
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await tester.pumpAndSettle();
+    await selectTheme('Dark');
     expect(brightness(), Brightness.dark);
     expect(repository.savedThemeMode, 'dark');
+    await selectTheme('Light');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(settings.hitTestable(), findsOneWidget);
+    expectThemeLabel('Light');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Settings Help shows Quick start and expandable questions', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    await tester.pumpWidget(RizeApp(repository: _MemoryHabitRepository()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Settings'));
+    await tester.pumpAndSettle();
+    final helpTile = find.widgetWithText(ListTile, 'Help');
+    expect(
+      find.descendant(of: helpTile, matching: find.text('Coming soon')),
+      findsNothing,
+    );
+    await tester.tap(helpTile);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Help'), findsOneWidget);
+    expect(find.text('QUICK START'), findsOneWidget);
+    expect(find.text('Edit a past check-in'), findsOneWidget);
+    final question = find.text('How do I edit a check-in?');
+    final answer = find.textContaining('Press and hold the tracking button');
+    final panelBody = find.ancestor(
+      of: answer,
+      matching: find.byType(AnimatedCrossFade),
+    );
+    CrossFadeState answerState() =>
+        tester.widget<AnimatedCrossFade>(panelBody).crossFadeState;
+    await tester.ensureVisible(question);
+    await tester.pumpAndSettle();
+    expect(answerState(), CrossFadeState.showFirst);
+    await tester.tap(question);
+    await tester.pumpAndSettle();
+    expect(answerState(), CrossFadeState.showSecond);
+    await tester.tap(question);
+    await tester.pumpAndSettle();
+    expect(answerState(), CrossFadeState.showFirst);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(helpTile.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('Welcome saves dismissal when users tap Get started', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final repository = _MemoryHabitRepository();
+    Future<void> launch() async {
+      await tester.pumpWidget(
+        RizeApp(
+          repository: repository,
+          showWelcome: !await repository.loadWelcomeSeen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await launch();
+    expect(find.text('Welcome to Rize'), findsOneWidget);
+    expect(find.text('Edit past check-ins'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsNothing);
+    expect(find.text('Skip'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Get started'));
+    await tester.pumpAndSettle();
+    expect(repository.welcomeSeen, isTrue);
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await launch();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('Welcome to Rize'), findsNothing);
   });
 
   testWidgets('existing archived habits stay hidden and count in past totals', (

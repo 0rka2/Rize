@@ -4,6 +4,7 @@ import 'data/habit_repository.dart';
 import 'domain/habit.dart';
 import 'l10n/app_language.dart';
 import 'l10n/generated/app_localizations.dart';
+import 'presentation/help_screen.dart';
 import 'presentation/home_screen.dart';
 import 'presentation/settings_screen.dart';
 import 'theme/app_colors.dart';
@@ -27,11 +28,18 @@ Future<void> main() async {
   } catch (_) {
     // Fall back to the device language if the database is unavailable.
   }
+  var showWelcome = false;
+  try {
+    showWelcome = !await repository.loadWelcomeSeen();
+  } catch (_) {
+    // Let the home screen handle unavailable storage.
+  }
   runApp(
     RizeApp(
       repository: repository,
       initialThemeMode: themeMode,
       initialLanguage: language,
+      showWelcome: showWelcome,
     ),
   );
 }
@@ -41,12 +49,14 @@ class RizeApp extends StatefulWidget {
     required this.repository,
     this.initialThemeMode = ThemeMode.dark,
     this.initialLanguage = AppLanguage.system,
+    this.showWelcome = false,
     super.key,
   });
 
   final HabitRepository repository;
   final ThemeMode initialThemeMode;
   final AppLanguage initialLanguage;
+  final bool showWelcome;
 
   @override
   State<RizeApp> createState() => _RizeAppState();
@@ -55,6 +65,8 @@ class RizeApp extends StatefulWidget {
 class _RizeAppState extends State<RizeApp> {
   late ThemeMode _themeMode = widget.initialThemeMode;
   late AppLanguage _language = widget.initialLanguage;
+  late bool _showWelcome = widget.showWelcome;
+  bool _isDismissingWelcome = false;
 
   static final _lightTheme = _buildTheme(
     const ColorScheme.light(
@@ -106,6 +118,17 @@ class _RizeAppState extends State<RizeApp> {
     if (mounted) setState(() => _language = language);
   }
 
+  Future<void> _dismissWelcome() async {
+    if (_isDismissingWelcome) return;
+    setState(() => _isDismissingWelcome = true);
+    try {
+      await widget.repository.saveWelcomeSeen();
+    } catch (_) {
+      // Users can reach Today even when storage is unavailable.
+    }
+    if (mounted) setState(() => _showWelcome = false);
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Rize',
@@ -116,14 +139,19 @@ class _RizeAppState extends State<RizeApp> {
     locale: _language.locale,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: HomeScreen(
-      repository: widget.repository,
-      settings: SettingsScreen(
-        themeMode: _themeMode,
-        onChanged: _changeThemeMode,
-        language: _language,
-        onLanguageChanged: _changeLanguage,
-      ),
-    ),
+    home:
+        _showWelcome
+            ? WelcomeScreen(
+              onContinue: _isDismissingWelcome ? null : _dismissWelcome,
+            )
+            : HomeScreen(
+              repository: widget.repository,
+              settings: SettingsScreen(
+                themeMode: _themeMode,
+                onChanged: _changeThemeMode,
+                language: _language,
+                onLanguageChanged: _changeLanguage,
+              ),
+            ),
   );
 }
