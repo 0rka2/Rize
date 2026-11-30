@@ -580,6 +580,9 @@
   "noHabitsDue": "No habits were due on this day.",
   "stillToDo": "Still to do",
   "missed": "Missed",
+  "doneToday": "Done Today",
+  "seeAll": "See all",
+  "noHabitsCompleted": "No habits were completed on this day.",
   "noHabits": "No habits",
   "recentStreak": "{days} streak",
   "@recentStreak": {

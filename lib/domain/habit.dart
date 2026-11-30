@@ -90,6 +90,7 @@ class Habit {
     this.startDate,
     this.archivedOn,
     this.dailyCounts = const {},
+    this.completionTimes = const {},
     this.noteSlipDays = const {},
     this.categories = const [],
   });
@@ -112,10 +113,13 @@ class Habit {
   final DateTime? startDate;
   final DateTime? archivedOn;
   final Map<String, num> dailyCounts;
+  final Map<String, DateTime> completionTimes;
   final Set<String> noteSlipDays;
   final List<HabitCategory> categories;
 
   double countOn(DateTime day) => (dailyCounts[dayKey(day)] ?? 0).toDouble();
+
+  DateTime? completionTimeOn(DateTime day) => completionTimes[dayKey(day)];
 
   bool isActiveOn(DateTime day, {required DateTime today}) {
     final key = dayKey(day);
@@ -188,13 +192,49 @@ class Habit {
       ).isBefore(shiftHabitDay(startDate ?? today ?? DateTime.now(), 0)) ||
       dailyCounts.containsKey(dayKey(day));
 
-  bool isCompleteOn(DateTime day, {DateTime? today}) {
-    if (type == HabitType.quit) {
-      return !isQuitSlipOn(day) && _hasStartedOn(day, today: today);
-    }
+  bool isCompleteOn(
+    DateTime day, {
+    DateTime? today,
+    bool allowAtQuitLimit = false,
+  }) {
     final count = countOn(day);
+    if (type == HabitType.quit) {
+      final withinLimit =
+          meetsQuitLimit(count) ||
+          (allowAtQuitLimit && hasQuitLimit && count == quitLimit);
+      return withinLimit &&
+          !hasNoteSlipOn(day) &&
+          _hasStartedOn(day, today: today);
+    }
     if (trackingMode == TrackingMode.yesNo) return count > 0;
     return count >= target;
+  }
+
+  Habit recordTrackingCompletion(Habit updated, DateTime day, DateTime now) {
+    final key = dayKey(day);
+    final today = shiftHabitDay(now.toLocal(), 0);
+    if (!updated.isCompleteOn(day, today: today, allowAtQuitLimit: true)) {
+      if (!completionTimes.containsKey(key)) return updated;
+      return updated.copyWith(
+        completionTimes: {...completionTimes}..remove(key),
+      );
+    }
+
+    // A quit habit can already be complete before its first explicit check-in.
+    final firstQuitCheckIn =
+        type == HabitType.quit &&
+        !completionTimes.containsKey(key) &&
+        !dailyCounts.containsKey(key) &&
+        updated.dailyCounts.containsKey(key);
+    if (key != dayKey(today) ||
+        (isCompleteOn(day, today: today, allowAtQuitLimit: true) &&
+            !firstQuitCheckIn)) {
+      return updated;
+    }
+
+    return updated.copyWith(
+      completionTimes: {...completionTimes, key: now.toUtc()},
+    );
   }
 
   Habit addCount(DateTime day) {
@@ -530,6 +570,7 @@ class Habit {
     BuildRepeatOptions? buildRepeat,
     DateTime? startDate,
     Map<String, num>? dailyCounts,
+    Map<String, DateTime>? completionTimes,
     Set<String>? noteSlipDays,
     List<HabitCategory>? categories,
   }) => Habit(
@@ -551,6 +592,7 @@ class Habit {
     startDate: startDate ?? this.startDate,
     archivedOn: archivedOn,
     dailyCounts: dailyCounts ?? this.dailyCounts,
+    completionTimes: completionTimes ?? this.completionTimes,
     noteSlipDays: noteSlipDays ?? this.noteSlipDays,
     categories: categories ?? this.categories,
   );

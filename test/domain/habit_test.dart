@@ -3,6 +3,117 @@ import 'package:rize/domain/habit.dart';
 
 void main() {
   group('Habit', () {
+    test('completion time follows the same-day goal transition', () {
+      final first = DateTime(2026, 11, 30, 9);
+      final later = DateTime(2026, 11, 30, 11);
+      final today = shiftHabitDay(first, 0);
+      final yesterday = shiftHabitDay(today, -1);
+      const habit = Habit(id: 'read', name: 'Read', target: 2);
+      final partial = habit.recordTrackingCompletion(
+        habit.setCount(today, 1),
+        today,
+        first,
+      );
+      expect(partial.completionTimeOn(today), isNull);
+
+      final done = partial.recordTrackingCompletion(
+        partial.setCount(today, 2),
+        today,
+        first,
+      );
+      final edited = done.recordTrackingCompletion(
+        done.setCount(today, 3),
+        today,
+        later,
+      );
+      expect(edited.completionTimeOn(today), first.toUtc());
+
+      final undone = edited.recordTrackingCompletion(
+        edited.setCount(today, 1),
+        today,
+        later,
+      );
+      expect(undone.completionTimeOn(today), isNull);
+      final redone = undone.recordTrackingCompletion(
+        undone.setCount(today, 2),
+        today,
+        later,
+      );
+      expect(redone.completionTimeOn(today), later.toUtc());
+
+      final backdated = redone.recordTrackingCompletion(
+        redone.setCount(yesterday, 2),
+        yesterday,
+        later,
+      );
+      expect(backdated.isCompleteOn(yesterday), isTrue);
+      expect(backdated.completionTimeOn(yesterday), isNull);
+      expect(backdated.completionTimeOn(today), later.toUtc());
+    });
+
+    test('quit check-ins and manual slip recovery get completion times', () {
+      final first = DateTime(2026, 11, 30, 9);
+      final later = DateTime(2026, 11, 30, 11);
+      final day = shiftHabitDay(first, 0);
+      final habit = Habit(
+        id: 'quit',
+        name: 'Limit soda',
+        type: HabitType.quit,
+        quitLimit: 2,
+        startDate: day,
+      );
+      expect(habit.isCompleteOn(day), isTrue);
+      expect(habit.completionTimeOn(day), isNull);
+      final explicit = habit.recordTrackingCompletion(
+        habit.setCount(day, 1),
+        day,
+        first,
+      );
+      expect(explicit.completionTimeOn(day), first.toUtc());
+      final atLimit = explicit.recordTrackingCompletion(
+        explicit.setCount(day, 2),
+        day,
+        later,
+      );
+      expect(atLimit.isCompleteOn(day), isFalse);
+      expect(atLimit.isCompleteOn(day, allowAtQuitLimit: true), isTrue);
+      expect(atLimit.completionTimeOn(day), first.toUtc());
+      final overLimit = atLimit.recordTrackingCompletion(
+        atLimit.setCount(day, 3),
+        day,
+        later,
+      );
+      expect(overLimit.isCompleteOn(day, allowAtQuitLimit: true), isFalse);
+      expect(overLimit.completionTimeOn(day), isNull);
+      final slip = explicit.recordTrackingCompletion(
+        explicit.setNoteSlip(day, true),
+        day,
+        first,
+      );
+      expect(slip.completionTimeOn(day), isNull);
+      expect(
+        slip
+            .recordTrackingCompletion(slip.setNoteSlip(day, false), day, later)
+            .completionTimeOn(day),
+        later.toUtc(),
+      );
+
+      final manualSlipOnly = habit.setNoteSlip(day, true);
+      final recovered = manualSlipOnly.recordTrackingCompletion(
+        manualSlipOnly.setNoteSlip(day, false),
+        day,
+        later,
+      );
+      expect(recovered.dailyCounts, isEmpty);
+      expect(recovered.completionTimeOn(day), later.toUtc());
+      final edited = recovered.recordTrackingCompletion(
+        recovered.setCount(day, 1),
+        day,
+        later.add(const Duration(hours: 1)),
+      );
+      expect(edited.completionTimeOn(day), later.toUtc());
+    });
+
     test('manual note slips preserve partial, zero, and missing check-ins', () {
       final today = DateTime(2026, 10, 26);
       final beforeStart = DateTime(2026, 10, 24);

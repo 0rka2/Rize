@@ -202,6 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (habit.trackingMode == TrackingMode.yesNo) {
       final result = await _saveTrackingChange(
         habit.id,
+        day,
         (current) => current.toggleDay(day),
       );
       return result.habit;
@@ -210,6 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (habit.tapAction == TapAction.addOne) {
       final result = await _saveTrackingChange(
         habit.id,
+        day,
         (current) => current.canQuickAddOn(day) ? current.addCount(day) : null,
       );
       if (!result.openEditor) return result.habit;
@@ -221,6 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<Habit?> _setNoteSlip(String id, DateTime day, bool isSlip) async {
     final result = await _saveTrackingChange(
       id,
+      day,
       (habit) => habit.setNoteSlip(day, isSlip),
     );
     return result.habit;
@@ -257,6 +260,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onSave: (count, note) async {
                 final result = await _saveTrackingChange(
                   id,
+                  day,
                   (current) {
                     // Preserve a slip already saved through the note editor.
                     if (count == current.countOn(day) &&
@@ -286,21 +290,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<({Habit? habit, bool openEditor})> _saveTrackingChange(
     String id,
+    DateTime day,
     Habit? Function(Habit) change, {
     ({String habitId, DateTime day, String content})? note,
-  }) => _queueHabitWrite(() async {
-    if (!mounted) return (habit: null, openEditor: false);
-    final current = _habits.firstWhere((habit) => habit.id == id);
-    final updated = change(current);
-    if (updated == null) return (habit: null, openEditor: true);
-    if (identical(current, updated) && note == null) {
-      return (habit: current, openEditor: false);
-    }
-    final saved = await _saveHabits([
-      for (final habit in _habits) habit.id == id ? updated : habit,
-    ], note: note);
-    return (habit: saved ? updated : null, openEditor: false);
-  });
+  }) {
+    final now = DateTime.now();
+    return _queueHabitWrite(() async {
+      if (!mounted) return (habit: null, openEditor: false);
+      final current = _habits.firstWhere((habit) => habit.id == id);
+      final changed = change(current);
+      if (changed == null) return (habit: null, openEditor: true);
+      final updated =
+          identical(current, changed)
+              ? current
+              : current.recordTrackingCompletion(changed, day, now);
+      if (identical(current, updated) && note == null) {
+        return (habit: current, openEditor: false);
+      }
+      final saved = await _saveHabits([
+        for (final habit in _habits) habit.id == id ? updated : habit,
+      ], note: note);
+      return (habit: saved ? updated : null, openEditor: false);
+    });
+  }
 
   Future<T> _queueHabitWrite<T>(Future<T> Function() action) {
     final write = _habitWrites.then((_) => action());
@@ -687,18 +699,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     _hasStorageError ? const _StorageMessage() : null,
                 completionBetween:
                     (start, end) => _completionBetween(start, end, today),
-                buildHabitCard:
-                    (habit, day) => _HabitCard(
-                      habit: habit,
-                      day: day,
-                      isToday: day == today,
-                      compact: true,
-                      onOpen: () => _openDetails(habit),
-                      onEditLog:
-                          _canTrackTimelineDay(day, today)
-                              ? () => _openTrackingEditor(habit.id, day)
-                              : null,
-                    ),
+                onOpenHabit: _openDetails,
               ),
             ),
           ),
@@ -1470,7 +1471,6 @@ class _HabitCard extends StatelessWidget {
     required this.isToday,
     required this.onOpen,
     this.showHeatmap = false,
-    this.compact = false,
     this.onEditLog,
     this.onTrack,
   });
@@ -1479,7 +1479,6 @@ class _HabitCard extends StatelessWidget {
   final DateTime day;
   final bool isToday;
   final bool showHeatmap;
-  final bool compact;
   final VoidCallback onOpen;
   final VoidCallback? onEditLog;
   final VoidCallback? onTrack;
@@ -1542,10 +1541,9 @@ class _HabitCard extends StatelessWidget {
     final showQuitCount = isQuit && amount > 0;
     final threshold = habit.dailyTrackingThreshold;
     final fillStrength = habit.dailyProgressOn(day);
-    final cornerRadius = BorderRadius.circular(compact ? 14 : 22);
-    final checkIn = compact ? onEditLog : onTrack;
+    final cornerRadius = BorderRadius.circular(22);
     final outlineColor =
-        checkIn == null
+        onTrack == null
             ? colors.onSurfaceVariant.withValues(alpha: 0.38)
             : trackingColor;
     return Material(
@@ -1553,13 +1551,9 @@ class _HabitCard extends StatelessWidget {
       borderRadius: cornerRadius,
       child: InkWell(
         onTap: onOpen,
-        onLongPress: compact ? onOpen : null,
         borderRadius: cornerRadius,
         child: Container(
-          padding:
-              compact
-                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-                  : const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: cornerRadius,
             border: Border.all(
@@ -1601,84 +1595,77 @@ class _HabitCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (!compact || checkIn != null) ...[
-                    const SizedBox(width: 8),
-                    SizedBox.square(
-                      dimension: 54,
-                      child: GestureDetector(
-                        // A disabled tracking button should not open habit details.
-                        onTap: checkIn == null ? () {} : null,
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        child: IconButton.filled(
-                          tooltip:
-                              compact
-                                  ? l10n(context).logHabit(habit.name)
-                                  : _trackTooltip(context, complete),
-                          onPressed: checkIn,
-                          onLongPress: compact ? null : onEditLog,
-                          style: IconButton.styleFrom(
-                            backgroundColor:
-                                complete ? trackingColor : Colors.transparent,
-                            disabledBackgroundColor:
-                                complete ? null : Colors.transparent,
-                            foregroundColor:
-                                complete ? AppColors.carbon : trackingColor,
-                            side:
-                                complete
-                                    ? BorderSide.none
-                                    : BorderSide(color: outlineColor),
-                            shape: const CircleBorder(),
-                          ),
-                          icon:
-                              showQuitCount
-                                  ? FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      decimal(context, amount),
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  )
-                                  : Icon(
-                                    isQuit || complete
-                                        ? Icons.check_rounded
-                                        : Icons.add_rounded,
-                                    size: 30,
-                                  ),
+                  const SizedBox(width: 8),
+                  SizedBox.square(
+                    dimension: 54,
+                    child: GestureDetector(
+                      // A disabled tracking button should not open habit details.
+                      onTap: onTrack == null ? () {} : null,
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      child: IconButton.filled(
+                        tooltip: _trackTooltip(context, complete),
+                        onPressed: onTrack,
+                        onLongPress: onEditLog,
+                        style: IconButton.styleFrom(
+                          backgroundColor:
+                              complete ? trackingColor : Colors.transparent,
+                          disabledBackgroundColor:
+                              complete ? null : Colors.transparent,
+                          foregroundColor:
+                              complete ? AppColors.carbon : trackingColor,
+                          side:
+                              complete
+                                  ? BorderSide.none
+                                  : BorderSide(color: outlineColor),
+                          shape: const CircleBorder(),
                         ),
+                        icon:
+                            showQuitCount
+                                ? FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    decimal(context, amount),
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                )
+                                : Icon(
+                                  isQuit || complete
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                  size: 30,
+                                ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
-              if (!compact) ...[
-                const SizedBox(height: 12),
-                if (showHeatmap)
-                  HabitHeatmap(
-                    habit: habit,
-                    startDate: shiftHabitDay(day, -179),
-                    endDate: day,
-                    showMonthLabels: false,
-                    showWeekdayLabels: false,
-                  )
-                else
-                  ExcludeSemantics(
-                    child: LinearProgressIndicator(
-                      value: fillStrength,
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(2),
-                      backgroundColor: colors.onSurfaceVariant.withValues(
-                        alpha: 0.16,
-                      ),
-                      color: color,
-                      trackGap: 0,
-                      stopIndicatorRadius: 0,
                     ),
                   ),
-              ],
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (showHeatmap)
+                HabitHeatmap(
+                  habit: habit,
+                  startDate: shiftHabitDay(day, -179),
+                  endDate: day,
+                  showMonthLabels: false,
+                  showWeekdayLabels: false,
+                )
+              else
+                ExcludeSemantics(
+                  child: LinearProgressIndicator(
+                    value: fillStrength,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(2),
+                    backgroundColor: colors.onSurfaceVariant.withValues(
+                      alpha: 0.16,
+                    ),
+                    color: color,
+                    trackGap: 0,
+                    stopIndicatorRadius: 0,
+                  ),
+                ),
             ],
           ),
         ),

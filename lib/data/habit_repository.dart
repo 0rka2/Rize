@@ -8,7 +8,7 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 12;
+  static const _databaseVersion = 13;
   static const _welcomeSeenKey = 'welcome_seen';
   static const _createAppSettings = '''
     CREATE TABLE app_settings (
@@ -20,6 +20,15 @@ class HabitRepository {
     CREATE TABLE note_slips (
       habit_id TEXT NOT NULL,
       day TEXT NOT NULL,
+      PRIMARY KEY (habit_id, day),
+      FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
+    )
+  ''';
+  static const _createCompletionTimes = '''
+    CREATE TABLE completion_times (
+      habit_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      completed_at INTEGER NOT NULL,
       PRIMARY KEY (habit_id, day),
       FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
     )
@@ -90,6 +99,7 @@ class HabitRepository {
           )
         ''');
         await database.execute(_createNoteSlips);
+        await database.execute(_createCompletionTimes);
         await _createCategories(database);
         await database.execute(_createAppSettings);
       },
@@ -202,6 +212,9 @@ class HabitRepository {
           // Existing installations already started using Rize.
           await _saveWelcomeSeen(database);
         }
+        if (oldVersion < 13) {
+          await database.execute(_createCompletionTimes);
+        }
       },
     );
   }
@@ -292,6 +305,7 @@ class HabitRepository {
   Future<List<Habit>> _loadHabits(Transaction transaction) async {
     final habitRows = await transaction.query('habits', orderBy: 'rowid');
     final checkInRows = await transaction.query('check_ins');
+    final completionRows = await transaction.query('completion_times');
     final slipRows = await transaction.query('note_slips');
     final categoryRows = await transaction.rawQuery('''
       SELECT habit_categories.habit_id, categories.*
@@ -300,6 +314,7 @@ class HabitRepository {
       ORDER BY categories.position
     ''');
     final countsByHabit = <String, Map<String, num>>{};
+    final timesByHabit = <String, Map<String, DateTime>>{};
     final slipsByHabit = <String, Set<String>>{};
     final categoriesByHabit = <String, List<HabitCategory>>{};
 
@@ -307,6 +322,16 @@ class HabitRepository {
       final habitId = row['habit_id'] as String;
       final counts = countsByHabit.putIfAbsent(habitId, () => <String, num>{});
       counts[row['day'] as String] = (row['count'] as num).toDouble();
+    }
+    for (final row in completionRows) {
+      final times = timesByHabit.putIfAbsent(
+        row['habit_id'] as String,
+        () => {},
+      );
+      times[row['day'] as String] = DateTime.fromMicrosecondsSinceEpoch(
+        row['completed_at'] as int,
+        isUtc: true,
+      );
     }
     for (final row in slipRows) {
       slipsByHabit
@@ -370,6 +395,7 @@ class HabitRepository {
                     ? null
                     : DateTime.parse(row['archived_on'] as String),
             dailyCounts: countsByHabit[row['id']] ?? const <String, double>{},
+            completionTimes: timesByHabit[row['id']] ?? const {},
             noteSlipDays: slipsByHabit[row['id']] ?? const {},
             categories: List.unmodifiable(categoriesByHabit[row['id']] ?? []),
           ),
@@ -388,6 +414,14 @@ class HabitRepository {
         await _saveCustomCategories(transaction, customCategories);
       }
       final existingRows = await transaction.query('habits', columns: ['id']);
+      final savedCompletionTimes = <String, Map<String, int>>{};
+      for (final row in await transaction.query('completion_times')) {
+        final times = savedCompletionTimes.putIfAbsent(
+          row['habit_id'] as String,
+          () => {},
+        );
+        times[row['day'] as String] = row['completed_at'] as int;
+      }
       final savedSlips = <String, Set<String>>{};
       for (final row in await transaction.query('note_slips')) {
         savedSlips
@@ -485,11 +519,40 @@ class HabitRepository {
             );
           }
         }
+        await _saveCompletionTimes(
+          transaction,
+          habit,
+          savedCompletionTimes[habit.id] ?? const {},
+        );
       }
       if (note != null) {
         await _writeNote(transaction, note.habitId, note.day, note.content);
       }
     });
+  }
+
+  static Future<void> _saveCompletionTimes(
+    Transaction transaction,
+    Habit habit,
+    Map<String, int> previousTimes,
+  ) async {
+    for (final day in previousTimes.keys) {
+      if (habit.completionTimes.containsKey(day)) continue;
+      await transaction.delete(
+        'completion_times',
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habit.id, day],
+      );
+    }
+    for (final entry in habit.completionTimes.entries) {
+      final time = entry.value.microsecondsSinceEpoch;
+      if (previousTimes[entry.key] == time) continue;
+      await transaction.insert('completion_times', {
+        'habit_id': habit.id,
+        'day': entry.key,
+        'completed_at': time,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   static Future<void> _saveCustomCategories(

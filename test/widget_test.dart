@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 import 'package:rize/data/habit_repository.dart';
 import 'package:rize/domain/habit.dart';
@@ -796,56 +797,7 @@ void main() {
     expect(find.text('2 of 2 habit-days complete'), findsOneWidget);
   });
 
-  testWidgets(
-    'Overall distinguishes a missed day from a day with no habits due',
-    (tester) async {
-      _setCategoryTestViewport(tester);
-      final today = DateUtils.dateOnly(DateTime.now());
-      final missedDay = DateTime(today.year, today.month, 0);
-      final dayOff = shiftHabitDay(missedDay, -1);
-      final repository =
-          _MemoryHabitRepository()
-            ..habits = [
-              Habit(
-                id: 'read',
-                name: 'Read',
-                startDate: missedDay,
-                dailyCounts: {dayKey(today): 1},
-              ),
-              Habit(id: 'walk', name: 'Walk', startDate: today),
-            ];
-      await tester.pumpWidget(RizeApp(repository: repository));
-      await tester.pumpAndSettle();
-      await _tapCategoryControl(
-        tester,
-        find.widgetWithText(NavigationDestination, 'Overall'),
-      );
-
-      expect(find.text('1 of 2 done'), findsOneWidget);
-      expect(find.text('Still to do'), findsOneWidget);
-      await _tapCategoryControl(tester, find.byTooltip('Previous month'));
-      expect(find.text('0 of 1 done'), findsOneWidget);
-      expect(find.text('Missed'), findsOneWidget);
-
-      final restDate = _overallCompletion(dayOff, 'no habits due');
-      await _tapCategoryControl(tester, restDate);
-      expect(tester.widget<Semantics>(restDate).properties.selected, isTrue);
-      expect(find.text('No habits were due on this day.'), findsOneWidget);
-      expect(find.text('Missed'), findsNothing);
-
-      await _tapCategoryControl(
-        tester,
-        _overallCompletion(missedDay, '0 of 1 habits done'),
-      );
-      expect(find.text('Missed'), findsOneWidget);
-
-      await _tapCategoryControl(tester, find.byTooltip('Next month'));
-      expect(find.text('1 of 2 done'), findsOneWidget);
-      expect(find.text('Still to do'), findsOneWidget);
-    },
-  );
-
-  testWidgets('Overall separates logging and details on compact habit cards', (
+  testWidgets('Overall updates Done Today only after a successful check-in', (
     tester,
   ) async {
     _setCategoryTestViewport(tester);
@@ -859,13 +811,180 @@ void main() {
               startDate: today,
               trackingMode: TrackingMode.yesNo,
             ),
+          ];
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    final overall = find.widgetWithText(NavigationDestination, 'Overall');
+    final habits = find.widgetWithText(NavigationDestination, 'Habits');
+    final markComplete = find.byTooltip('Mark complete');
+    final seeAll = find.text('See all');
+    await _tapCategoryControl(tester, overall);
+    expect(find.text('Done Today'), findsNothing);
+    expect(seeAll, findsNothing);
+    expect(find.text('Walk'), findsNothing);
+
+    await _tapCategoryControl(tester, habits);
+    repository.failSavingHabits = true;
+    await _tapCategoryControl(tester, markComplete);
+    expect(repository.habits.single.completionTimeOn(today), isNull);
+    await _tapCategoryControl(tester, overall);
+    expect(find.text('Done Today'), findsNothing);
+
+    await _tapCategoryControl(tester, habits);
+    repository.failSavingHabits = false;
+    await _tapCategoryControl(tester, markComplete);
+    final time = repository.habits.single.completionTimeOn(today)!;
+    await _tapCategoryControl(tester, overall);
+    expect(find.text('Done Today'), findsOneWidget);
+    expect(find.text('Walk'), findsOneWidget);
+    final divider = find.byType(Divider);
+    expect(
+      tester.getCenter(divider).dy,
+      greaterThan(tester.getBottomLeft(find.text('Done Today')).dy),
+    );
+    expect(
+      tester.getCenter(divider).dy,
+      lessThan(tester.getTopLeft(find.text('Walk')).dy),
+    );
+    expect(
+      find.text(
+        const DefaultMaterialLocalizations().formatTimeOfDay(
+          TimeOfDay.fromDateTime(time.toLocal()),
+        ),
+      ),
+      findsOneWidget,
+    );
+    await _tapCategoryControl(tester, seeAll);
+    expect(find.text('Done Today'), findsNothing);
+    expect(find.text('Walk'), findsOneWidget);
+    await _tapCategoryControl(tester, find.byType(BackButton));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    await _tapCategoryControl(tester, overall);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(repository.habits.single.completionTimeOn(today), time);
+
+    await _tapCategoryControl(tester, habits);
+    await _tapCategoryControl(tester, find.byTooltip('Mark incomplete'));
+    expect(repository.habits.single.completionTimeOn(today), isNull);
+    await _tapCategoryControl(tester, overall);
+    expect(find.text('Done Today'), findsNothing);
+  });
+
+  testWidgets('Overall previews three recent completions and opens See all', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final key = dayKey(today);
+    Habit completed(String name, int hour) => Habit(
+      id: name,
+      name: name,
+      startDate: today,
+      dailyCounts: {key: 1},
+      completionTimes: {key: today.add(Duration(hours: hour))},
+    );
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            completed('Read', 9),
             Habit(
-              id: 'read',
-              name: 'Read',
+              id: 'soda',
+              name: 'Skip soda',
               startDate: today,
-              target: 2,
-              unit: 'pages',
+              type: HabitType.quit,
             ),
+            completed('Stretch', 14),
+            completed('Walk', 11),
+            Habit(id: 'water', name: 'Drink water', startDate: today),
+          ];
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    final overall = find.widgetWithText(NavigationDestination, 'Overall');
+    await _tapCategoryControl(tester, overall);
+    final seeAll = find.text('See all');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Done Today'), findsOneWidget);
+    expect(find.text('Drink water'), findsNothing);
+    expect(find.text('Skip soda'), findsNothing);
+    final rows = ['Stretch', 'Walk', 'Read'];
+    final positions = [
+      for (final name in rows) tester.getTopLeft(find.text(name)).dy,
+    ];
+    expect(positions, orderedEquals([...positions]..sort()));
+    expect(positions.toSet(), hasLength(3));
+
+    await _tapCategoryControl(tester, seeAll);
+    final dateHeading = find.text(DateFormat.yMMMMd('en').format(today));
+    final weekday = find.text(DateFormat.EEEE('en').format(today));
+    expect(dateHeading, findsOneWidget);
+    expect(weekday, findsOneWidget);
+    expect(
+      tester.getTopLeft(weekday).dy,
+      lessThan(tester.getTopLeft(dateHeading).dy),
+    );
+    expect(find.text('Done Today'), findsNothing);
+    expect(find.text('Drink water'), findsNothing);
+    expect(find.text('Skip soda'), findsOneWidget);
+    for (final name in rows) {
+      expect(find.text(name), findsOneWidget);
+    }
+
+    await _tapCategoryControl(tester, find.text('Stretch'));
+    expect(find.byType(HabitDetailScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(dateHeading, findsOneWidget);
+    await _tapCategoryControl(tester, find.byType(BackButton));
+    expect(find.text('Done Today'), findsOneWidget);
+    expect(seeAll.hitTestable(), findsOneWidget);
+
+    repository.habits = [
+      for (final habit in repository.habits)
+        if (habit.id != 'Read') habit,
+    ];
+    final refresh = tester.widget<RefreshIndicator>(
+      find.ancestor(
+        of: find.text('Done Today'),
+        matching: find.byType(RefreshIndicator),
+      ),
+    );
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Stretch'), findsOneWidget);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Skip soda'), findsOneWidget);
+    expect(seeAll, findsOneWidget);
+  });
+
+  testWidgets('Overall lists quit habits up to and including their limit', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final key = dayKey(today);
+    Habit quitHabit(String name, {double? count, bool slipped = false}) =>
+        Habit(
+          id: name,
+          name: name,
+          startDate: today,
+          type: HabitType.quit,
+          quitLimit: 2,
+          dailyCounts: {if (count != null) key: count},
+          noteSlipDays: {if (slipped) key},
+        );
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            quitHabit('No check-in'),
+            quitHabit('At the limit', count: 2),
+            quitHabit('Over the limit', count: 3),
+            quitHabit('Recorded slip', slipped: true),
           ];
     await tester.pumpWidget(RizeApp(repository: repository));
     await tester.pumpAndSettle();
@@ -874,135 +993,95 @@ void main() {
       find.widgetWithText(NavigationDestination, 'Overall'),
     );
 
-    final walkCard = find.byKey(const ValueKey('walk'));
-    final cardSurface =
-        find.descendant(of: walkCard, matching: find.byType(Material)).first;
-    expect(tester.getSize(cardSurface).height, lessThan(70));
-    final save = find.byKey(const Key('tracking-save'));
-    final logWalk = find.byWidgetPredicate(
-      (widget) => widget is IconButton && widget.tooltip == 'Log Walk',
-    );
-    Finder walkLogIcon(IconData icon) =>
-        find.descendant(of: logWalk, matching: find.byIcon(icon));
-    expect(walkLogIcon(Icons.add_rounded), findsOneWidget);
-    final checkSurface = find.descendant(
-      of: logWalk,
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Material && widget.shape is CircleBorder,
-      ),
-    );
-    expect(tester.getSize(checkSurface), const Size.square(54));
-    expect(tester.getSize(logWalk), const Size.square(54));
-    final color = Color(repository.habits.first.colorValue);
-    ButtonStyle logStyle() => tester.widget<IconButton>(logWalk).style!;
-    expect(logStyle().shape!.resolve({}), isA<CircleBorder>());
-    expect(logStyle().backgroundColor!.resolve({}), Colors.transparent);
-    expect(logStyle().side!.resolve({}), BorderSide(color: color));
-    await _tapCategoryControl(tester, logWalk);
-    expect(save, findsOneWidget);
-    await _tapCategoryControl(tester, find.text('Done'));
-    expect(repository.habits.first.countOn(today), 0);
-    repository.failSavingHabits = true;
-    await _tapCategoryControl(tester, save);
-    expect(
-      find.text('Your check-in could not be saved. Please try again.'),
-      findsOneWidget,
-    );
-    expect(repository.habits.first.countOn(today), 0);
-    repository.failSavingHabits = false;
-    await _tapCategoryControl(tester, save);
-    expect(repository.habits.first.countOn(today), 1);
-    expect(find.text('1 of 2 done'), findsOneWidget);
-    expect(walkLogIcon(Icons.check_rounded), findsOneWidget);
-    expect(logStyle().backgroundColor!.resolve({}), color);
-    expect(logStyle().side!.resolve({}), BorderSide.none);
-    expect(_overallCompletion(today, '1 of 2 habits done'), findsOneWidget);
-    await _tapCategoryControl(tester, find.byTooltip('Log Walk'));
-    await _tapCategoryControl(tester, find.text('Not done'));
-    await _tapCategoryControl(tester, save);
-    expect(repository.habits.first.countOn(today), 0);
-    expect(find.text('0 of 2 done'), findsOneWidget);
-    expect(walkLogIcon(Icons.add_rounded), findsOneWidget);
+    void expectEligibleHabits() {
+      expect(find.text('No check-in'), findsOneWidget);
+      expect(find.text('At the limit'), findsOneWidget);
+      expect(find.text('Over the limit'), findsNothing);
+      expect(find.text('Recorded slip'), findsNothing);
+    }
 
-    await _tapCategoryControl(tester, find.byTooltip('Log Read'));
-    expect(find.byKey(const Key('tracking-count')), findsOneWidget);
-    expect(repository.habits.last.countOn(today), 0);
-    await _tapCategoryControl(tester, find.text('+1'));
-    await _tapCategoryControl(tester, save);
-    expect(find.text('1 / 2 pages today'), findsOneWidget);
-    expect(repository.habits.last.countOn(today), 1);
-    expect(
-      find.descendant(
-        of: find.byTooltip('Log Read'),
-        matching: find.byIcon(Icons.add_rounded),
-      ),
-      findsOneWidget,
-    );
-
-    await _tapCategoryControl(tester, find.text('Read'));
-    expect(find.byType(HabitDetailScreen), findsOneWidget);
-    expect(save, findsNothing);
+    expect(find.text('Done Today'), findsOneWidget);
+    expectEligibleHabits();
+    await _tapCategoryControl(tester, find.text('See all'));
+    expect(find.text('Done Today'), findsNothing);
+    expectEligibleHabits();
   });
 
-  testWidgets(
-    'Overall edits amounts on recent dates and keeps older dates read-only',
-    (tester) async {
-      _setCategoryTestViewport(tester);
-      final today = DateUtils.dateOnly(DateTime.now());
-      final editable = shiftHabitDay(today, -7);
-      final readOnly = shiftHabitDay(today, -8);
-      final repository =
-          _MemoryHabitRepository()
-            ..habits = [
-              Habit(
-                id: 'water',
-                name: 'Water',
-                startDate: readOnly,
-                trackingMode: TrackingMode.measure,
-                tapAction: TapAction.enterTotal,
-                target: 2.5,
-                unit: 'L',
-              ),
-            ];
-      await tester.pumpWidget(RizeApp(repository: repository));
-      await tester.pumpAndSettle();
-      await _tapCategoryControl(
-        tester,
-        find.widgetWithText(NavigationDestination, 'Overall'),
-      );
+  testWidgets('Overall opens the selected date without replacing Done Today', (
+    tester,
+  ) async {
+    _setCategoryTestViewport(tester);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final completedDay = DateTime(today.year, today.month, 0);
+    final missedDay = shiftHabitDay(completedDay, -1);
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            Habit(
+              id: 'read',
+              name: 'Read',
+              startDate: missedDay,
+              dailyCounts: {dayKey(completedDay): 1},
+              completionTimes: {
+                dayKey(completedDay): DateTime(
+                  completedDay.year,
+                  completedDay.month,
+                  completedDay.day,
+                  18,
+                ),
+              },
+            ),
+            Habit(
+              id: 'walk',
+              name: 'Walk',
+              startDate: today,
+              dailyCounts: {dayKey(today): 1},
+            ),
+            Habit(id: 'water', name: 'Water', startDate: missedDay),
+          ];
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData.fromView(
+          tester.view,
+        ).copyWith(alwaysUse24HourFormat: true),
+        child: RizeApp(repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapCategoryControl(
+      tester,
+      find.widgetWithText(NavigationDestination, 'Overall'),
+    );
 
-      final previousMonth = find.byTooltip('Previous month');
-      if (editable.month != today.month) {
-        await _tapCategoryControl(tester, previousMonth);
-      }
-      await _tapCategoryControl(
-        tester,
-        _overallCompletion(editable, '0 of 1 habits done'),
-      );
-      final logWater = find.byTooltip('Log Water');
-      await _tapCategoryControl(tester, logWater);
-      await tester.enterText(find.byKey(const Key('tracking-count')), '1.5');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      await _tapCategoryControl(tester, find.byKey(const Key('tracking-save')));
-      expect(repository.habits.single.countOn(editable), 1.5);
-      expect(repository.habits.single.countOn(today), 0);
-      expect(find.text('1.5 / 2.5 L'), findsOneWidget);
+    await _tapCategoryControl(tester, find.byTooltip('Previous month'));
+    expect(find.text('Done Today'), findsOneWidget);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
 
-      if (readOnly.month != editable.month) {
-        await _tapCategoryControl(tester, previousMonth);
-      }
-      await _tapCategoryControl(
-        tester,
-        _overallCompletion(readOnly, '0 of 1 habits done'),
-      );
-      expect(find.text('0 / 2.5 L'), findsOneWidget);
-      expect(logWater, findsNothing);
-      await _tapCategoryControl(tester, find.text('Water'));
-      expect(find.byType(HabitDetailScreen), findsOneWidget);
-      expect(find.byKey(const Key('tracking-count')), findsNothing);
-    },
-  );
+    final completedDate = _overallCompletion(
+      completedDay,
+      '1 of 2 habits done',
+    );
+    await _tapCategoryControl(tester, completedDate);
+    final dateFormat = DateFormat.yMMMMd('en');
+    expect(find.text(dateFormat.format(completedDay)), findsOneWidget);
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('18:00'), findsOneWidget);
+    expect(find.text('Walk'), findsNothing);
+    expect(find.text('Water'), findsNothing);
+
+    await _tapCategoryControl(tester, find.byType(BackButton));
+    expect(tester.widget<Semantics>(completedDate).properties.selected, isTrue);
+    expect(find.text('Done Today'), findsOneWidget);
+
+    await _tapCategoryControl(
+      tester,
+      _overallCompletion(missedDay, '0 of 2 habits done'),
+    );
+    expect(find.text(dateFormat.format(missedDay)), findsOneWidget);
+    expect(find.text('No habits were completed on this day.'), findsOneWidget);
+    expect(find.text('Read'), findsNothing);
+  });
 
   testWidgets('completion views exclude days off until progress is logged', (
     tester,
