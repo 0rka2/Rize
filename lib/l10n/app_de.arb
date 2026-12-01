@@ -71,6 +71,7 @@
   "editHabitTitle": "Gewohnheit bearbeiten",
   "editHabit": "Gewohnheit bearbeiten",
   "close": "Schließen",
+  "descriptionOptional": "Beschreibung (optional)",
   "changeIcon": "Symbol ändern",
   "name": "Name",
   "habitName": "Name der Gewohnheit",

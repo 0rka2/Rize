@@ -71,6 +71,7 @@
   "editHabitTitle": "習慣を編集",
   "editHabit": "習慣を編集",
   "close": "閉じる",
+  "descriptionOptional": "説明（任意）",
   "changeIcon": "アイコンを変更",
   "name": "名前",
   "habitName": "習慣の名前",

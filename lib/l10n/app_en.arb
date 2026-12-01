@@ -106,6 +106,7 @@
   "editHabitTitle": "Edit Habit",
   "editHabit": "Edit habit",
   "close": "Close",
+  "descriptionOptional": "Description (optional)",
   "changeIcon": "Change icon",
   "name": "Name",
   "habitName": "Habit name",

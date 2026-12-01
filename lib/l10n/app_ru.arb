@@ -71,6 +71,7 @@
   "editHabitTitle": "Изменить привычку",
   "editHabit": "Изменить привычку",
   "close": "Закрыть",
+  "descriptionOptional": "Описание (необязательно)",
   "changeIcon": "Изменить значок",
   "name": "Название",
   "habitName": "Название привычки",

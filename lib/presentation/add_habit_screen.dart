@@ -1,13 +1,11 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-
-import '../l10n/localized.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/habit.dart';
 import '../domain/habit_category.dart';
-import '../theme/app_colors.dart';
+import '../l10n/localized.dart';
 import 'habit_category_picker.dart';
 import 'habit_icons.dart';
 import 'repeat_picker_screen.dart';
@@ -320,346 +318,123 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   );
 
   Widget _buildForm(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final accent = Color(_colorValue);
-    final isQuit = _type == HabitType.quit;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final strings = l10n(context);
+    final isEditing = widget.habit != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.habit == null
-              ? l10n(context).newHabit
-              : l10n(context).editHabitTitle,
+        centerTitle: true,
+        backgroundColor: theme.scaffoldBackgroundColor,
+        title: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _nameController,
+          builder: (context, value, _) {
+            final name = value.text.trim();
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(habitIcon(_icon), color: _habitIconColor, size: 24),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    name.isNotEmpty
+                        ? name
+                        : isEditing
+                        ? strings.editHabitTitle
+                        : strings.newHabit,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         leading: IconButton(
-          tooltip: l10n(context).close,
+          tooltip: strings.close,
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.close_rounded),
         ),
-        backgroundColor: Colors.transparent,
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-                children: [
-                  Center(
-                    child: Column(
-                      children: [
-                        InkWell(
-                          borderRadius: BorderRadius.circular(36),
-                          onTap: _chooseIcon,
-                          child: Container(
-                            width: 76,
-                            height: 76,
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(26),
-                            ),
-                            child: Icon(
-                              habitIcon(_icon),
-                              color: accent,
-                              size: 38,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _chooseIcon,
-                          child: Text(l10n(context).changeIcon),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _label(l10n(context).name),
-                  TextField(
-                    key: const Key('habit-name'),
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.sentences,
-                    maxLength: 60,
-                    decoration: _decoration(
-                      l10n(context).habitName,
-                    ).copyWith(counterText: ''),
-                  ),
-                  const SizedBox(height: 12),
-                  _label(l10n(context).description),
-                  TextField(
-                    key: const Key('habit-description'),
-                    controller: _descriptionController,
-                    textCapitalization: TextCapitalization.sentences,
-                    maxLength: 120,
-                    decoration: _decoration(
-                      l10n(context).shortDescription,
-                    ).copyWith(counterText: ''),
-                  ),
-                  const SizedBox(height: 14),
-                  _label(l10n(context).color),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      for (final color in _colors)
-                        _ColorOption(
-                          color: color,
-                          selected: _colorValue == color.toARGB32(),
-                          onTap:
-                              () => setState(
-                                () => _colorValue = color.toARGB32(),
-                              ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  _label(l10n(context).habitType),
-                  _choiceRow<HabitType>(
-                    values: HabitType.values,
-                    selected: _type,
-                    labels: [l10n(context).buildHabit, l10n(context).quitHabit],
-                    onSelected: (value) => setState(() => _type = value),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _type == HabitType.build
-                        ? l10n(context).markCompletedDays
-                        : _trackingMode == TrackingMode.yesNo
-                        ? l10n(context).slipFreeSuccess
-                        : l10n(context).underLimitSuccess,
-                    textAlign: TextAlign.center,
-                    style: _hintStyle(context),
-                  ),
-                  const SizedBox(height: 24),
-                  _label(l10n(context).tracking),
-                  _choiceRow<TrackingMode>(
-                    values: TrackingMode.values,
-                    selected: _trackingMode,
-                    labels: [
-                      l10n(context).yesNo,
-                      l10n(context).count,
-                      l10n(context).measure,
-                    ],
-                    onSelected:
-                        (value) => setState(() => _trackingMode = value),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _trackingDescription,
-                    textAlign: TextAlign.center,
-                    style: _hintStyle(context),
-                  ),
-                  if (_trackingMode == TrackingMode.measure) ...[
-                    const SizedBox(height: 20),
-                    _label(l10n(context).unit),
-                    TextField(
-                      key: const Key('habit-unit'),
-                      controller: _unitController,
-                      textCapitalization: TextCapitalization.sentences,
-                      maxLength: 20,
-                      decoration: _decoration(
-                        l10n(context).unitExamples,
-                      ).copyWith(counterText: ''),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (_trackingMode == TrackingMode.count) ...[
-                    const SizedBox(height: 20),
-                    _label(
-                      isQuit
-                          ? l10n(context).dailyLimit
-                          : l10n(context).dailyGoal,
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const Key('habit-goal'),
-                            controller: _dailyAmountController,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: _decoration(
-                              isQuit
-                                  ? l10n(context).zeroPerDay
-                                  : l10n(context).onePerDay,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          tooltip:
-                              isQuit
-                                  ? l10n(context).decreaseDailyLimit
-                                  : l10n(context).decreaseDailyGoal,
-                          onPressed: () => _adjustDailyGoal(-1),
-                          icon: const Icon(Icons.remove),
-                        ),
-                        IconButton(
-                          tooltip:
-                              isQuit
-                                  ? l10n(context).increaseDailyLimit
-                                  : l10n(context).increaseDailyGoal,
-                          onPressed: () => _adjustDailyGoal(1),
-                          icon: const Icon(Icons.add),
+                      _habitFields(),
+                      const SizedBox(height: 16),
+                      _trackingSettings(),
+                      const SizedBox(height: 16),
+                      _scheduleSettings(),
+                      if (isEditing && widget.onDelete != null) ...[
+                        const SizedBox(height: 16),
+                        _HoldToDeleteButton(
+                          onHold: _saving ? null : _deleteHabit,
                         ),
                       ],
-                    ),
-                  ],
-                  if (_trackingMode == TrackingMode.measure) ...[
-                    _label(
-                      isQuit
-                          ? l10n(context).dailyLimit
-                          : l10n(context).dailyGoal,
-                    ),
-                    TextField(
-                      key: const Key('habit-goal'),
-                      controller: _dailyAmountController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
-                      decoration: _decoration(
-                        isQuit ? l10n(context).limit : l10n(context).goal,
-                      ),
-                    ),
-                  ],
-                  if (isQuit && _trackingMode != TrackingMode.yesNo) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n(context).stayBelowAmount,
-                      style: _hintStyle(context),
-                    ),
-                  ],
-                  if (_trackingMode == TrackingMode.count ||
-                      _trackingMode == TrackingMode.measure) ...[
-                    const SizedBox(height: 20),
-                    _label(l10n(context).onTap),
-                    _choiceRow<TapAction>(
-                      values: TapAction.values,
-                      selected: _tapAction,
-                      labels: [l10n(context).addOne, l10n(context).enterTotal],
-                      onSelected: (value) => setState(() => _tapAction = value),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      switch (_tapAction) {
-                        TapAction.addOne when isQuit =>
-                          l10n(context).quickAddLimitHelp,
-                        TapAction.addOne => l10n(context).quickAddGoalHelp,
-                        TapAction.enterTotal => l10n(context).totalEditorHelp,
-                      },
-                      textAlign: TextAlign.center,
-                      style: _hintStyle(context),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _label(
-                        _type == HabitType.build
-                            ? l10n(context).repeat
-                            : l10n(context).streakGoal,
-                      ),
-                      InkWell(
-                        key: const Key('streak-goal-selector'),
-                        onTap: _chooseGoalPeriod,
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 18,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: colors.onSurfaceVariant.withValues(
-                                alpha: 0.2,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(_goalPeriodLabel)),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  _label(l10n(context).categories),
-                  ListTile(
-                    key: const Key('habit-categories'),
-                    tileColor: colors.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.2),
-                      ),
-                    ),
-                    title: Text(
-                      _categories.isEmpty
-                          ? l10n(context).none
-                          : _categories
-                              .map(
-                                (category) => categoryLabel(context, category),
-                              )
-                              .join(', '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing:
-                        _loadingCategories
-                            ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                            : Icon(
-                              Icons.chevron_right_rounded,
-                              color: colors.onSurfaceVariant,
-                            ),
-                    onTap: _loadingCategories ? null : _chooseCategories,
-                  ),
-                  if (widget.habit != null && widget.onDelete != null) ...[
-                    const SizedBox(height: 16),
-                    _HoldToDeleteButton(onHold: _saving ? null : _deleteHabit),
-                  ],
-                ],
-              ),
-            ),
-            if (_saveError case final error?)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Text(
-                  error,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.primary),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: AppColors.carbon,
-                  ),
-                  child: Text(
-                    _saving
-                        ? l10n(context).saving
-                        : widget.habit == null
-                        ? l10n(context).saveHabit
-                        : l10n(context).saveChanges,
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(top: _outline),
+              ),
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.only(bottom: 8),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_saveError case final error?)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                error,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: colors.onSurface),
+                              ),
+                            ),
+                          FilledButton(
+                            onPressed: _saving ? null : _save,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                            ),
+                            child: Text(
+                              _saving
+                                  ? strings.saving
+                                  : isEditing
+                                  ? strings.saveChanges
+                                  : strings.saveHabit,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -670,6 +445,413 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     );
   }
 
+  Color get _habitIconColor => Color.alphaBlend(
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.30),
+    Color(_colorValue),
+  );
+
+  Widget _habitFields() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final strings = l10n(context);
+    final accent = Color(_colorValue);
+    final dividerSide = BorderSide(
+      color: colors.onSurface.withValues(alpha: 0.32),
+      width: 1.5,
+    );
+    final focusFill = WidgetStateColor.resolveWith(
+      (states) =>
+          states.contains(WidgetState.focused)
+              ? colors.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+    );
+
+    InputDecoration fieldDecoration(String label, {bool isName = false}) =>
+        InputDecoration(
+          labelText: label,
+          labelStyle:
+              isName
+                  ? theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  )
+                  : theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+          counterText: '',
+          isDense: true,
+          filled: true,
+          fillColor: focusFill,
+          constraints: const BoxConstraints(minHeight: 48),
+          contentPadding: EdgeInsets.fromLTRB(8, isName ? 12 : 10, 8, 8),
+          border: InputBorder.none,
+          enabledBorder:
+              isName ? UnderlineInputBorder(borderSide: dividerSide) : null,
+          focusedBorder: const UnderlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+            borderSide: BorderSide.none,
+          ),
+        );
+
+    return _card(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Row(
+            children: [
+              _habitIconEditor(),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  children: [
+                    TextField(
+                      key: const Key('habit-name'),
+                      controller: _nameController,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 60,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                      decoration: fieldDecoration(
+                        strings.habitName,
+                        isName: true,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    TextField(
+                      key: const Key('habit-description'),
+                      controller: _descriptionController,
+                      textCapitalization: TextCapitalization.sentences,
+                      maxLength: 120,
+                      decoration: fieldDecoration(strings.descriptionOptional),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(
+          height: dividerSide.width,
+          thickness: dividerSide.width,
+          indent: 16,
+          endIndent: 16,
+          color: dividerSide.color,
+        ),
+        ListTile(
+          key: const Key('habit-color'),
+          minTileHeight: 54,
+          title: Text(
+            strings.color,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 22,
+                decoration: ShapeDecoration(
+                  color: accent,
+                  shape: StadiumBorder(side: _outline),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.onSurfaceVariant,
+                size: 18,
+              ),
+            ],
+          ),
+          onTap: _chooseColor,
+        ),
+      ],
+    );
+  }
+
+  Widget _habitIconEditor() {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 84,
+      height: 78,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            start: 0,
+            top: 7,
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: Color(_colorValue).withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(habitIcon(_icon), size: 32, color: _habitIconColor),
+            ),
+          ),
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: IconButton(
+              tooltip: l10n(context).changeIcon,
+              onPressed: _chooseIcon,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              icon: Container(
+                width: 28,
+                height: 28,
+                decoration: ShapeDecoration(
+                  color: colors.surface,
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: colors.onSurface.withValues(alpha: 0.32),
+                    ),
+                  ),
+                ),
+                child: Icon(
+                  Icons.edit_outlined,
+                  color: colors.onSurface,
+                  size: 16,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _trackingSettings() {
+    final strings = l10n(context);
+    final isQuit = _type == HabitType.quit;
+
+    return _card(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _label(strings.habitType),
+        _choiceRow<HabitType>(
+          values: HabitType.values,
+          selected: _type,
+          labels: [strings.buildHabit, strings.quitHabit],
+          onSelected: (value) => setState(() => _type = value),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _type == HabitType.build
+              ? strings.markCompletedDays
+              : _trackingMode == TrackingMode.yesNo
+              ? strings.slipFreeSuccess
+              : strings.underLimitSuccess,
+          style: _hintStyle(context),
+        ),
+        const SizedBox(height: 24),
+        _label(strings.tracking),
+        _choiceRow<TrackingMode>(
+          values: TrackingMode.values,
+          selected: _trackingMode,
+          labels: [strings.yesNo, strings.count, strings.measure],
+          onSelected: (value) => setState(() => _trackingMode = value),
+        ),
+        const SizedBox(height: 8),
+        Text(_trackingDescription, style: _hintStyle(context)),
+        if (_trackingMode == TrackingMode.measure) ...[
+          const SizedBox(height: 20),
+          _label(strings.unit),
+          TextField(
+            key: const Key('habit-unit'),
+            controller: _unitController,
+            textCapitalization: TextCapitalization.sentences,
+            maxLength: 20,
+            decoration: _decoration(
+              strings.unitExamples,
+            ).copyWith(counterText: ''),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_trackingMode == TrackingMode.count) ...[
+          const SizedBox(height: 20),
+          _label(isQuit ? strings.dailyLimit : strings.dailyGoal),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('habit-goal'),
+                  controller: _dailyAmountController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: _decoration(
+                    isQuit ? strings.zeroPerDay : strings.onePerDay,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip:
+                    isQuit
+                        ? strings.decreaseDailyLimit
+                        : strings.decreaseDailyGoal,
+                onPressed: () => _adjustDailyGoal(-1),
+                icon: const Icon(Icons.remove),
+              ),
+              IconButton(
+                tooltip:
+                    isQuit
+                        ? strings.increaseDailyLimit
+                        : strings.increaseDailyGoal,
+                onPressed: () => _adjustDailyGoal(1),
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+        ],
+        if (_trackingMode == TrackingMode.measure) ...[
+          _label(isQuit ? strings.dailyLimit : strings.dailyGoal),
+          TextField(
+            key: const Key('habit-goal'),
+            controller: _dailyAmountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            decoration: _decoration(isQuit ? strings.limit : strings.goal),
+          ),
+        ],
+        if (isQuit && _trackingMode != TrackingMode.yesNo) ...[
+          const SizedBox(height: 8),
+          Text(strings.stayBelowAmount, style: _hintStyle(context)),
+        ],
+        if (_trackingMode == TrackingMode.count ||
+            _trackingMode == TrackingMode.measure) ...[
+          const SizedBox(height: 20),
+          _label(strings.onTap),
+          _choiceRow<TapAction>(
+            values: TapAction.values,
+            selected: _tapAction,
+            labels: [strings.addOne, strings.enterTotal],
+            onSelected: (value) => setState(() => _tapAction = value),
+          ),
+          const SizedBox(height: 8),
+          Text(switch (_tapAction) {
+            TapAction.addOne when isQuit => strings.quickAddLimitHelp,
+            TapAction.addOne => strings.quickAddGoalHelp,
+            TapAction.enterTotal => strings.totalEditorHelp,
+          }, style: _hintStyle(context)),
+        ],
+      ],
+    );
+  }
+
+  Widget _scheduleSettings() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final strings = l10n(context);
+    final isBuild = _type == HabitType.build;
+
+    Widget leading(IconData icon) => Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, size: 20, color: colors.onSurface),
+    );
+
+    final chevron = Icon(
+      Icons.chevron_right_rounded,
+      color: colors.onSurfaceVariant,
+      size: 18,
+    );
+
+    return _card(
+      children: [
+        ListTile(
+          key: const Key('streak-goal-selector'),
+          leading: leading(
+            isBuild ? Icons.event_repeat_outlined : Icons.flag_outlined,
+          ),
+          title: Text(isBuild ? strings.repeat : strings.streakGoal),
+          subtitle: Text(_goalPeriodLabel),
+          trailing: chevron,
+          onTap: _chooseGoalPeriod,
+        ),
+        Divider(height: 1, indent: 62, color: _outline.color),
+        ListTile(
+          key: const Key('habit-categories'),
+          leading: leading(Icons.category_outlined),
+          title: Text(strings.categories),
+          subtitle:
+              _categories.isEmpty
+                  ? Text(strings.none)
+                  : Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 4),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final category in _categories)
+                          Chip(
+                            avatar: HabitCategoryIcon(category: category),
+                            iconTheme: IconThemeData(
+                              color: colors.onSurfaceVariant,
+                            ),
+                            label: Text(
+                              categoryLabel(context, category),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            backgroundColor: colors.onSurface.withValues(
+                              alpha: 0.06,
+                            ),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            shape: const StadiumBorder(),
+                            side: BorderSide.none,
+                          ),
+                      ],
+                    ),
+                  ),
+          trailing:
+              _loadingCategories
+                  ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : chevron,
+          onTap: _loadingCategories ? null : _chooseCategories,
+        ),
+      ],
+    );
+  }
+
+  BorderSide get _outline => BorderSide(
+    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12),
+  );
+
+  Widget _card({
+    required List<Widget> children,
+    EdgeInsetsGeometry padding = EdgeInsets.zero,
+  }) => Card(
+    color: Theme.of(context).colorScheme.surface,
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: _outline,
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
   String get _trackingDescription => switch (_trackingMode) {
     TrackingMode.yesNo => l10n(context).yesNoHelp,
     TrackingMode.count =>
@@ -794,30 +976,128 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     });
   }
 
-  void _chooseIcon() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder:
-          (context) => SafeArea(
-            child: GridView.count(
-              shrinkWrap: true,
-              crossAxisCount: 4,
-              padding: const EdgeInsets.all(20),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              children: [
-                for (final entry in habitIcons.entries)
-                  IconButton.filledTonal(
-                    tooltip: entry.key,
-                    onPressed: () {
-                      setState(() => _icon = entry.key);
-                      Navigator.pop(context);
-                    },
-                    icon: Icon(entry.value),
+  Future<void> _chooseIcon() async {
+    final accent = Color(_colorValue);
+    final selection = await _showPicker<String>(
+      title: l10n(context).changeIcon,
+      initial: _icon,
+      buildOptions: (context, selected, select) {
+        final colors = Theme.of(context).colorScheme;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final entry in habitIcons.entries)
+              IconButton(
+                tooltip: entry.key,
+                isSelected: entry.key == selected,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(48),
+                  foregroundColor: colors.onSurface,
+                  backgroundColor:
+                      entry.key == selected
+                          ? accent.withValues(alpha: 0.22)
+                          : colors.onSurface.withValues(alpha: 0.06),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-              ],
-            ),
+                  side:
+                      entry.key == selected
+                          ? BorderSide(color: accent, width: 2)
+                          : null,
+                ),
+                onPressed: () => select(entry.key),
+                icon: Icon(entry.value),
+              ),
+          ],
+        );
+      },
+    );
+    if (selection == null || !mounted) return;
+    setState(() => _icon = selection);
+  }
+
+  Future<void> _chooseColor() async {
+    final selection = await _showPicker<Color>(
+      title: l10n(context).color,
+      initial: Color(_colorValue),
+      buildOptions:
+          (context, selected, select) => Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 2,
+            runSpacing: 2,
+            children: [
+              for (final color in _colors)
+                _ColorOption(
+                  color: color,
+                  selected: selected == color,
+                  onTap: () => select(color),
+                ),
+            ],
+          ),
+    );
+    if (selection == null || !mounted) return;
+    setState(() => _colorValue = selection.toARGB32());
+  }
+
+  Future<T?> _showPicker<T>({
+    required String title,
+    required T initial,
+    required Widget Function(BuildContext, T, ValueChanged<T>) buildOptions,
+  }) {
+    FocusScope.of(context).unfocus();
+    var selected = initial;
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      constraints: const BoxConstraints(maxWidth: 600),
+      builder:
+          (context) => StatefulBuilder(
+            builder:
+                (context, setSheetState) => SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        trailing: IconButton(
+                          tooltip: l10n(context).close,
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: buildOptions(
+                            context,
+                            selected,
+                            (value) => setSheetState(() => selected = value),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(context, selected),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          child: Text(l10n(context).done),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
           ),
     );
   }
@@ -826,7 +1106,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
       label.toUpperCase(),
-      style: TextStyle(
+      semanticsLabel: label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: Theme.of(context).colorScheme.onSurfaceVariant,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.5,
@@ -839,30 +1120,56 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     required T selected,
     required List<String> labels,
     required ValueChanged<T> onSelected,
-  }) => SegmentedButton<T>(
-    showSelectedIcon: false,
-    segments: [
-      for (var i = 0; i < values.length; i++)
-        ButtonSegment<T>(value: values[i], label: Text(labels[i])),
-    ],
-    selected: {selected},
-    onSelectionChanged: (selection) => onSelected(selection.first),
-  );
-
-  InputDecoration _decoration(String hint) => InputDecoration(
-    hintText: hint,
-    filled: true,
-    fillColor: Theme.of(context).colorScheme.surface,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(
-        color: Theme.of(
-          context,
-        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.2),
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SegmentedButton<T>(
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      segments: [
+        for (var i = 0; i < values.length; i++)
+          ButtonSegment<T>(
+            value: values[i],
+            label: Text(labels[i], textAlign: TextAlign.center),
+          ),
+      ],
+      selected: {selected},
+      onSelectionChanged: (selection) => onSelected(selection.first),
+      style: SegmentedButton.styleFrom(
+        foregroundColor: colors.onSurfaceVariant,
+        selectedForegroundColor: colors.onSurface,
+        selectedBackgroundColor: Color.alphaBlend(
+          colors.primary.withValues(alpha: 0.20),
+          colors.surface,
+        ),
+        side: _outline,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: theme.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  InputDecoration _decoration(String hint) {
+    final colors = Theme.of(context).colorScheme;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: _outline,
+    );
+    return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: Theme.of(context).scaffoldBackgroundColor,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: colors.primary, width: 2),
+      ),
+    );
+  }
 
   TextStyle? _hintStyle(BuildContext context) => Theme.of(context)
       .textTheme
@@ -1153,26 +1460,47 @@ class _ColorOption extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(15),
-    child: Container(
-      width: 42,
-      height: 42,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: selected ? color : Colors.transparent,
-          width: 2,
+  Widget build(BuildContext context) {
+    final hex = (color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Tooltip(
+        message: '#${hex.toUpperCase()}',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 48,
+            height: 48,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: selected ? color : Colors.transparent,
+                width: 2,
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child:
+                  selected
+                      ? Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color:
+                            color.computeLuminance() > 0.179
+                                ? Colors.black
+                                : Colors.white,
+                      )
+                      : null,
+            ),
+          ),
         ),
-        borderRadius: BorderRadius.circular(15),
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(11),
-        ),
-      ),
-    ),
-  );
+    );
+  }
 }

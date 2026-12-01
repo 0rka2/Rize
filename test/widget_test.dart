@@ -119,15 +119,9 @@ Future<void> _selectEarlierTimelineDate(
 Future<void> _openHabitCategories(WidgetTester tester) async {
   final row = find.byKey(const Key('habit-categories'));
   await tester.scrollUntilVisible(
-    row,
+    row.hitTestable(),
     250,
-    scrollable:
-        find
-            .descendant(
-              of: find.byType(AddHabitScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+    scrollable: _habitEditorScroll(),
   );
   await _tapCategoryControl(tester, row);
 }
@@ -150,16 +144,18 @@ Finder _habitEditorScroll() =>
 Future<void> _openDeleteHabitDialog(WidgetTester tester) async {
   final button = find.text('Delete habit');
   await tester.scrollUntilVisible(
-    button,
+    button.hitTestable(),
     250,
     scrollable: _habitEditorScroll(),
   );
+  await tester.pumpAndSettle();
   final gesture = await tester.startGesture(tester.getCenter(button));
   await tester.pump(const Duration(milliseconds: 2999));
   expect(find.byType(AlertDialog), findsNothing);
   await tester.pump(const Duration(milliseconds: 1));
   await gesture.up();
   await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog), findsOneWidget);
 }
 
 Future<void> _confirmDeleteHabit(WidgetTester tester) => _tapCategoryControl(
@@ -679,12 +675,11 @@ void main() {
 
     final deleteButton = find.text('Delete habit');
     await tester.scrollUntilVisible(
-      deleteButton,
+      deleteButton.hitTestable(),
       250,
       scrollable: _habitEditorScroll(),
     );
-    await tester.tap(deleteButton);
-    await tester.pumpAndSettle();
+    await _tapCategoryControl(tester, deleteButton);
     expect(find.byType(AlertDialog), findsNothing);
 
     final progress = find.byType(LinearProgressIndicator);
@@ -707,7 +702,7 @@ void main() {
       findsOneWidget,
     );
     await _tapCategoryControl(tester, find.text('Cancel'));
-    expect(find.text('Edit Habit'), findsOneWidget);
+    expect(find.byType(AddHabitScreen), findsOneWidget);
     expect(find.text('Archive habit'), findsNothing);
     expect(repository.habits.length, 2);
 
@@ -1211,14 +1206,32 @@ void main() {
       final repository = _MemoryHabitRepository();
       await tester.pumpWidget(RizeApp(repository: repository));
       await tester.pumpAndSettle();
+      final fitnessOption = find.widgetWithText(FilterChip, 'Fitness');
+      final morningOption = find.widgetWithText(FilterChip, 'Morning');
       await _tapCategoryControl(tester, find.text('Add your first habit'));
       await tester.enterText(find.byKey(const Key('habit-name')), 'Run');
       await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
       await _openHabitCategories(tester);
-      await _tapCategoryControl(tester, find.text('Fitness'));
-      await _tapCategoryControl(tester, find.text('Morning'));
+      await _tapCategoryControl(tester, fitnessOption);
+      await _tapCategoryControl(tester, morningOption);
       await _tapCategoryControl(tester, find.text('Save'));
-      expect(find.text('Fitness, Morning'), findsOneWidget);
+      final fitnessChip = find.widgetWithText(Chip, 'Fitness');
+      final morningChip = find.widgetWithText(Chip, 'Morning');
+      expect(
+        find.descendant(
+          of: fitnessChip,
+          matching: find.byIcon(Icons.directions_bike_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: morningChip,
+          matching: find.byIcon(Icons.wb_twilight_rounded),
+        ),
+        findsOneWidget,
+      );
       await _tapCategoryControl(tester, find.text('Save habit'));
       expect(repository.habits.single.categories.map((item) => item.id), [
         'fitness',
@@ -1230,8 +1243,10 @@ void main() {
       expect(find.widgetWithText(Chip, 'Morning'), findsOneWidget);
       await _tapCategoryControl(tester, find.byTooltip('Edit habit'));
       await _openHabitCategories(tester);
-      await _tapCategoryControl(tester, find.text('Fitness'));
-      await _tapCategoryControl(tester, find.text('Morning'));
+      expect(tester.widget<FilterChip>(fitnessOption).selected, isTrue);
+      expect(tester.widget<FilterChip>(morningOption).selected, isTrue);
+      await _tapCategoryControl(tester, fitnessOption);
+      await _tapCategoryControl(tester, morningOption);
       await _tapCategoryControl(tester, find.text('Save'));
       expect(find.text('None'), findsOneWidget);
       await _tapCategoryControl(tester, find.text('Save changes'));
@@ -1286,7 +1301,13 @@ void main() {
       repository.failSavingHabits = true;
       await _tapCategoryControl(tester, find.text('Save changes'));
       expect(find.text('Could not save the habit. Try again.'), findsOneWidget);
-      expect(find.text('Garden'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(Chip, 'Garden'),
+          matching: find.text('🌱'),
+        ),
+        findsOneWidget,
+      );
       expect(repository.customCategories, isEmpty);
       expect(repository.habits.single.categories, isEmpty);
 
@@ -1377,6 +1398,75 @@ void main() {
     },
   );
 
+  testWidgets('habit icon and color are confirmed in separate pickers', (
+    tester,
+  ) async {
+    final repository = _MemoryHabitRepository();
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Finder iconOption(String name) => find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == name,
+    );
+
+    final editIcon = find.byTooltip('Change icon');
+    final colorRow = find.byKey(const Key('habit-color'));
+    final book = iconOption('book');
+    final blue = find.byTooltip('#3F51E5');
+
+    await tap(find.text('Add your first habit'));
+    await tap(find.byIcon(Icons.spa_outlined).last);
+    expect(find.byType(BottomSheet), findsNothing);
+    await tap(editIcon);
+    expect(blue, findsNothing);
+    await tap(book);
+    await tap(find.byTooltip('Close').last);
+    await tap(editIcon);
+    expect(tester.widget<IconButton>(book).isSelected, isFalse);
+    expect(tester.widget<IconButton>(iconOption('spa')).isSelected, isTrue);
+
+    await tap(book);
+    await tap(find.text('Done'));
+    await tap(colorRow);
+    expect(book, findsNothing);
+    await tap(blue);
+    await tap(find.byTooltip('Close').last);
+    await tap(colorRow);
+    expect(
+      find.descendant(of: blue, matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
+    await tap(blue);
+    await tap(find.text('Done'));
+    await tester.enterText(find.byKey(const Key('habit-name')), 'Read');
+    await tester.pump();
+    final title = find.byType(AppBar);
+    expect(
+      find.descendant(
+        of: title,
+        matching: find.byIcon(Icons.menu_book_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: title, matching: find.text('Read')),
+      findsOneWidget,
+    );
+    await tap(find.text('Save habit'));
+    expect(repository.habits.single.icon, 'book');
+    expect(repository.habits.single.colorValue, 0xFF3F51E5);
+
+    await tap(find.text('Read'));
+    await tap(find.byTooltip('Edit habit'));
+    await tap(editIcon);
+    expect(tester.widget<IconButton>(book).isSelected, isTrue);
+  });
+
   testWidgets('habit form protects edits on close and system back', (
     tester,
   ) async {
@@ -1396,7 +1486,10 @@ void main() {
     expect(find.text('Save your changes?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Read'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Read')),
+      findsOneWidget,
+    );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
@@ -1536,7 +1629,7 @@ void main() {
           await tester.tap(save);
           await tester.pumpAndSettle();
           expect(find.text(message), findsOneWidget);
-          expect(find.text('Edit Habit'), findsOneWidget);
+          expect(find.byType(AddHabitScreen), findsOneWidget);
           expect(savedAmount(), originalAmount);
           await tester.pump(const Duration(seconds: 4));
           await tester.pumpAndSettle();
@@ -1570,7 +1663,7 @@ void main() {
           await tester.enterText(amount, '$value');
           await tester.tap(save);
           await tester.pumpAndSettle();
-          expect(find.text('Edit Habit'), findsNothing);
+          expect(find.byType(AddHabitScreen), findsNothing);
           expect(savedAmount(), value);
         }
       });
@@ -4725,14 +4818,9 @@ void main() {
     await tap(find.text('Add your first habit'));
     await tester.enterText(find.byKey(const Key('habit-name')), 'Read');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tap(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration as BoxDecoration).color == habitColor,
-      ),
-    );
+    await tap(find.byKey(const Key('habit-color')));
+    await tap(find.byTooltip('#3F51E5'));
+    await tap(find.text('Done'));
     await openRepeat();
     expect(find.text('Goal & Streak'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'No repeat goal'), findsOneWidget);
