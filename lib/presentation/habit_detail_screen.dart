@@ -10,6 +10,7 @@ import 'habit_category_picker.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'habit_reminders_screen.dart' show habitReminderTime;
 import 'habit_trend.dart';
 import 'repeat_picker_screen.dart' show specificDaysLabel;
 
@@ -267,6 +268,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       fontWeight: FontWeight.w700,
     );
     final recentNotes = _sortedNotes().take(3).toList();
+    final reminders = _habit.reminders;
     final showEmptyNotes = !_loadingNotes && !_noteError && recentNotes.isEmpty;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -329,12 +331,32 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 ),
               ],
             ),
-            if (_habit.categories.isNotEmpty) ...[
+            if (reminders.isNotEmpty || _habit.categories.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
+                  if (reminders.isNotEmpty)
+                    Chip(
+                      avatar: Icon(
+                        Icons.alarm_outlined,
+                        size: 18,
+                        semanticLabel:
+                            reminders.length == 1
+                                ? l10n(context).reminders
+                                : null,
+                      ),
+                      label: Text(
+                        reminders.length == 1
+                            ? habitReminderTime(
+                              reminders.single.minuteOfDay,
+                            ).format(context)
+                            : l10n(context).reminderCount(reminders.length),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   for (final category in _habit.categories)
                     Chip(
                       avatar: HabitCategoryIcon(category: category),

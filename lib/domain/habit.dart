@@ -34,6 +34,8 @@ const BuildRepeatOptions defaultBuildRepeat = (
   fillGaps: false,
 );
 
+typedef HabitReminder = ({int minuteOfDay, int weekdays});
+
 class HabitSettings {
   const HabitSettings({
     required this.name,
@@ -50,6 +52,7 @@ class HabitSettings {
     required this.weeklyGoalTarget,
     required this.monthlyGoalTarget,
     this.buildRepeat = defaultBuildRepeat,
+    this.reminders = const [],
     this.categories = const [],
   });
 
@@ -67,6 +70,7 @@ class HabitSettings {
   final int weeklyGoalTarget;
   final int monthlyGoalTarget;
   final BuildRepeatOptions buildRepeat;
+  final List<HabitReminder> reminders;
   final List<HabitCategory> categories;
 }
 
@@ -87,6 +91,7 @@ class Habit {
     this.weeklyGoalTarget = 1,
     this.monthlyGoalTarget = 1,
     this.buildRepeat = defaultBuildRepeat,
+    this.reminders = const [],
     this.startDate,
     this.archivedOn,
     this.dailyCounts = const {},
@@ -110,6 +115,7 @@ class Habit {
   final int weeklyGoalTarget;
   final int monthlyGoalTarget;
   final BuildRepeatOptions buildRepeat;
+  final List<HabitReminder> reminders;
   final DateTime? startDate;
   final DateTime? archivedOn;
   final Map<String, num> dailyCounts;
@@ -568,6 +574,7 @@ class Habit {
     int? weeklyGoalTarget,
     int? monthlyGoalTarget,
     BuildRepeatOptions? buildRepeat,
+    List<HabitReminder>? reminders,
     DateTime? startDate,
     Map<String, num>? dailyCounts,
     Map<String, DateTime>? completionTimes,
@@ -589,6 +596,7 @@ class Habit {
     weeklyGoalTarget: weeklyGoalTarget ?? this.weeklyGoalTarget,
     monthlyGoalTarget: monthlyGoalTarget ?? this.monthlyGoalTarget,
     buildRepeat: buildRepeat ?? this.buildRepeat,
+    reminders: reminders ?? this.reminders,
     startDate: startDate ?? this.startDate,
     archivedOn: archivedOn,
     dailyCounts: dailyCounts ?? this.dailyCounts,
@@ -613,6 +621,7 @@ class Habit {
     weeklyGoalTarget: settings.weeklyGoalTarget,
     monthlyGoalTarget: settings.monthlyGoalTarget,
     buildRepeat: settings.buildRepeat,
+    reminders: settings.reminders,
     categories: settings.categories,
   );
 }

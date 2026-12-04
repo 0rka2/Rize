@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/localized.dart';
 import 'package:flutter/services.dart';
 
 import '../data/habit_repository.dart';
+import '../data/habit_notifications.dart';
+import '../data/reminder_check_in.dart' show completeReminderHabit;
 import '../domain/habit.dart';
 import '../domain/habit_category.dart';
 import '../theme/app_colors.dart';
@@ -13,6 +17,7 @@ import 'habit_detail_screen.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'habit_reminders_screen.dart';
 import 'overall_screen.dart';
 import 'recent_habits_table.dart';
 import 'today_timeline.dart';
@@ -50,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? _selectedDay;
   Future<void> _habitWrites = Future<void>.value();
   bool _trackingEditorOpen = false;
+  bool _handlingReminderActions = false;
+  bool _reminderActionAvailable = false;
   bool _isLoading = true;
   bool _hasStorageError = false;
   int _selectedTab = 0;
@@ -60,7 +67,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    HabitNotifications.setReminderActionListener(() {
+      _reminderActionAvailable = true;
+      unawaited(_handleReminderActions());
+    }, onSaved: () => unawaited(_loadHabits()));
     _loadHabits();
+  }
+
+  @override
+  void dispose() {
+    HabitNotifications.setReminderActionListener(null);
+    super.dispose();
   }
 
   Future<void> _loadHabits() => _queueHabitWrite(() async {
@@ -72,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
         _hasStorageError = false;
       });
+      unawaited(_syncReminders(habits));
+      unawaited(_handleReminderActions());
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -80,6 +99,66 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     }
   });
+
+  Future<void> _handleReminderActions() async {
+    if (!mounted || _isLoading || _hasStorageError || _handlingReminderActions)
+      return;
+    _handlingReminderActions = true;
+    _reminderActionAvailable = false;
+    try {
+      while (mounted) {
+        final action = await HabitNotifications.takeReminderAction();
+        if (action == null || !mounted) return;
+        await _habitWrites;
+        if (!mounted) return;
+        final habit =
+            _habits
+                .where(
+                  (habit) =>
+                      habit.id == action.habitId && habit.archivedOn == null,
+                )
+                .firstOrNull;
+        if (habit == null) continue;
+
+        final today = DateUtils.dateOnly(DateTime.now());
+        if (action.action == 'open' ||
+            action.day != dayKey(today) ||
+            habit.reminders.isEmpty) {
+          unawaited(_openDetails(habit));
+          continue;
+        }
+
+        final updated = switch (action.action) {
+          'log'
+              when habit.type == HabitType.quit &&
+                  habit.trackingMode == TrackingMode.yesNo =>
+            await _openTrackingEditor(habit.id, today),
+          'log' when habit.trackingMode == TrackingMode.yesNo =>
+            await _completeFromReminder(habit, today),
+          'log' => await _trackHabit(habit, today),
+          'complete' => await _completeFromReminder(habit, today),
+          _ => null,
+        };
+        if (updated != null) await HabitNotifications.dismissReminder(action);
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Could not handle a reminder action: $error');
+    } finally {
+      _handlingReminderActions = false;
+      if (_reminderActionAvailable) unawaited(_handleReminderActions());
+    }
+  }
+
+  Future<Habit?> _completeFromReminder(Habit habit, DateTime day) async {
+    final result = await _saveTrackingChange(
+      habit.id,
+      day,
+      (current) => completeReminderHabit(current, day, DateTime.now()),
+    );
+    return result.openEditor
+        ? _openTrackingEditor(habit.id, day)
+        : result.habit;
+  }
 
   Future<void> _openAddHabit() async {
     await _openHabitEditor();
@@ -106,7 +185,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (deleted == true) return (updated: null, removed: true);
-    return savedHabit == null ? null : (updated: savedHabit, removed: false);
+    final updated = savedHabit;
+    if (mounted && updated != null && updated.reminders.isNotEmpty) {
+      await requestHabitReminderPermissions(context);
+    }
+    return updated == null ? null : (updated: updated, removed: false);
   }
 
   Future<bool> _deleteHabit(String id) => _queueHabitWrite(() async {
@@ -243,7 +326,8 @@ class _HomeScreenState extends State<HomeScreen> {
       await _habitWrites;
       if (!mounted) return null;
 
-      final habit = _habits.firstWhere((item) => item.id == id);
+      final habit = _habits.where((item) => item.id == id).firstOrNull;
+      if (habit == null) return null;
       final savedHabit = await showModalBottomSheet<Habit>(
         context: context,
         isScrollControlled: true,
@@ -281,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if (!mounted) return null;
       if (savedHabit != null) return savedHabit;
-      final current = _habits.firstWhere((item) => item.id == id);
+      final current = _habits.where((item) => item.id == id).firstOrNull;
       return identical(current, habit) ? null : current;
     } finally {
       _trackingEditorOpen = false;
@@ -297,7 +381,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = DateTime.now();
     return _queueHabitWrite(() async {
       if (!mounted) return (habit: null, openEditor: false);
-      final current = _habits.firstWhere((habit) => habit.id == id);
+      final current = _habits.where((habit) => habit.id == id).firstOrNull;
+      if (current == null) return (habit: null, openEditor: false);
       final changed = change(current);
       if (changed == null) return (habit: null, openEditor: true);
       final updated =
@@ -331,6 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await widget.repository.saveHabits(
         habits,
+        previousHabits: _habits,
         customCategories: customCategories,
         note: note,
       );
@@ -339,11 +425,32 @@ class _HomeScreenState extends State<HomeScreen> {
         _replaceHabits(habits);
         _hasStorageError = false;
       });
+      unawaited(_syncReminders(habits));
       return true;
     } catch (_) {
       if (mounted) setState(() => _hasStorageError = true);
       return false;
     }
+  }
+
+  Future<void> _syncReminders(List<Habit> habits) {
+    final strings = l10n(context);
+    return HabitNotifications.sync(
+      habits,
+      channelName: strings.habitReminders,
+      notificationBody: strings.reminderNotificationBody,
+      logAction: strings.notificationLogHabit,
+      completeAction: strings.complete,
+      amountHint: strings.enterTotal,
+      doneAction: strings.done,
+      increaseAmount: strings.increaseAmount,
+      decreaseAmount: strings.decreaseAmount,
+      locale: Localizations.localeOf(context).toLanguageTag(),
+      unitLabel: (habit) => trackingUnit(context, habit),
+      invalidAmount: strings.reminderInvalidAmount,
+      reviewCheckIn: strings.reminderReviewCheckIn,
+      checkInError: strings.checkInSaveError,
+    );
   }
 
   void _replaceHabits(List<Habit> habits) {

@@ -82,10 +82,6 @@ class SettingsScreen extends StatelessWidget {
                         ),
                   ),
                   _SettingsTile(
-                    title: strings.habitReminders,
-                    icon: Icons.notifications_outlined,
-                  ),
-                  _SettingsTile(
                     title: strings.backupRestore,
                     icon: Icons.backup_outlined,
                   ),
@@ -113,6 +109,11 @@ class SettingsScreen extends StatelessWidget {
                                 (context) => l10n(context).saveLanguageError,
                           ),
                         ),
+                  ),
+                  _SettingsTile(
+                    title: strings.habitReminders,
+                    icon: Icons.notifications_outlined,
+                    status: strings.reminderSettingsHint,
                   ),
                   _SettingsTile(
                     title: strings.help,

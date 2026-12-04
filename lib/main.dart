@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/habit_repository.dart';
+import 'data/reminder_check_in.dart' as reminders;
 import 'domain/habit.dart';
 import 'l10n/app_language.dart';
 import 'l10n/generated/app_localizations.dart';
@@ -8,6 +9,9 @@ import 'presentation/help_screen.dart';
 import 'presentation/home_screen.dart';
 import 'presentation/settings_screen.dart';
 import 'theme/app_colors.dart';
+
+@pragma('vm:entry-point')
+void reminderCheckInMain() => reminders.reminderCheckInMain();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

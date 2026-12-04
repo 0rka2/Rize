@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 
@@ -57,6 +60,7 @@ class _MemoryHabitRepository extends HabitRepository {
   @override
   Future<void> saveHabits(
     List<Habit> habits, {
+    List<Habit>? previousHabits,
     List<HabitCategory>? customCategories,
     ({String habitId, DateTime day, String content})? note,
   }) async {
@@ -217,6 +221,200 @@ Future<void> _pumpTrend(
 }
 
 void main() {
+  testWidgets('notification actions use the habit tracking settings', (
+    tester,
+  ) async {
+    const channel = MethodChannel('rize/habit_notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final today = DateUtils.dateOnly(DateTime.now());
+    const reminders = [(minuteOfDay: 480, weekdays: repeatAllDays)];
+    final repository =
+        _MemoryHabitRepository()
+          ..habits = [
+            const Habit(
+              id: 'count',
+              name: 'Read',
+              target: 4,
+              reminders: reminders,
+            ),
+            const Habit(
+              id: 'measure',
+              name: 'Run',
+              trackingMode: TrackingMode.measure,
+              tapAction: TapAction.enterTotal,
+              reminders: reminders,
+            ),
+          ];
+    Map<String, String> action(String kind, String id) => {
+      'action': kind,
+      'habitId': id,
+      'day': dayKey(today),
+      'trigger': '1',
+    };
+    final pending = [action('log', 'count')];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return call.method == 'takeReminderAction' && pending.isNotEmpty
+          ? pending.removeAt(0)
+          : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    _setCategoryTestViewport(tester);
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+    expect(repository.habits.first.countOn(today), 1);
+
+    Future<void> notify(Map<String, String> data) async {
+      pending.add(data);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('reminderActionAvailable'),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await notify(action('complete', 'count'));
+    expect(repository.habits.first.countOn(today), 4);
+    final completion = repository.habits.first.completionTimeOn(today);
+    expect(completion, isNotNull);
+    await notify(action('complete', 'count'));
+    expect(repository.habits.first.completionTimeOn(today), completion);
+    await notify(action('log', 'measure'));
+    expect(find.byKey(const Key('tracking-count')), findsOneWidget);
+    expect(repository.habits.last.countOn(today), 0);
+  });
+
+  testWidgets('habit reminder changes are saved and can be removed', (
+    tester,
+  ) async {
+    const channel = MethodChannel('rize/habit_notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var scheduledHabits = <dynamic>[];
+    var notificationsAllowed = false;
+    var exactAlarmsAllowed = false;
+    const exactAlarmsOff =
+        'Reminders are off. Allow Alarms & reminders in Android settings to receive them at the selected time.';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'sync') {
+        final schedule =
+            jsonDecode(call.arguments as String) as Map<String, dynamic>;
+        scheduledHabits = schedule['habits'] as List<dynamic>;
+      }
+      if (call.method == 'permissions') {
+        return {
+          'notifications': notificationsAllowed,
+          'exactAlarms': exactAlarmsAllowed,
+        };
+      }
+      if (call.method == 'requestNotificationPermission') {
+        notificationsAllowed = true;
+        return true;
+      }
+      if (call.method == 'openExactAlarmSettings') {
+        exactAlarmsAllowed = true;
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    _setCategoryTestViewport(tester);
+    final repository = _MemoryHabitRepository();
+    await tester.pumpWidget(RizeApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder finder) => _tapCategoryControl(tester, finder);
+
+    await tap(find.byTooltip('Add habit'));
+    await tester.enterText(find.byKey(const Key('habit-name')), 'Read');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final reminderTile = find.widgetWithText(ListTile, 'Reminders');
+    await tester.scrollUntilVisible(
+      reminderTile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(reminderTile);
+    await tap(find.text('Add reminder'));
+    expect(find.text('Repeat on'), findsOneWidget);
+    expect(find.text('Time'), findsOneWidget);
+    final originalSize = tester.view.physicalSize;
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byTooltip('Monday')).height, 52);
+    expect(
+      tester.getCenter(find.byTooltip('Sunday')).dy,
+      greaterThan(tester.getCenter(find.byTooltip('Monday')).dy),
+    );
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = originalSize;
+    await tester.pumpAndSettle();
+    await tap(find.byTooltip('Monday'));
+    await tap(find.text('Save reminder'));
+    await tap(find.text('Preview notification'));
+    expect(find.text('Time for your habit.'), findsOneWidget);
+    await tap(find.text('Close preview'));
+    await tap(find.text('Done'));
+    expect(repository.habits, isEmpty);
+    await _openHabitCategories(tester);
+    await tap(find.widgetWithText(FilterChip, 'Art'));
+    await tap(find.text('Save'));
+    await tap(find.text('Save habit'));
+    expect(notificationsAllowed, isTrue);
+    expect(find.text(exactAlarmsOff), findsOneWidget);
+    await tap(find.text('Cancel'));
+    expect(exactAlarmsAllowed, isFalse);
+    expect(repository.habits.single.reminders, [
+      (minuteOfDay: 480, weekdays: repeatAllDays & ~1),
+    ]);
+    expect(scheduledHabits.single['skipDate'], isEmpty);
+    await tap(find.byTooltip('Track today'));
+    expect(scheduledHabits.single['skipDate'], dayKey(DateTime.now()));
+
+    await tap(find.text('Read'));
+    final alarmChip = find.widgetWithText(Chip, '8:00 AM');
+    final categoryChip = find.widgetWithText(Chip, 'Art');
+    expect(alarmChip, findsOneWidget);
+    expect(
+      tester.getTopLeft(alarmChip).dx,
+      lessThan(tester.getTopLeft(categoryChip).dx),
+    );
+    await tap(find.byTooltip('Edit habit'));
+    await tester.scrollUntilVisible(
+      reminderTile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(reminderTile);
+    expect(find.text(exactAlarmsOff), findsOneWidget);
+    expect(find.text('Reminders need permission'), findsOneWidget);
+    tester.view.physicalSize = const Size(320, 700);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tap(find.text('Settings'));
+    tester.view.physicalSize = originalSize;
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.pumpAndSettle();
+    expect(exactAlarmsAllowed, isTrue);
+    await tap(find.textContaining('Tue, Wed'));
+    await tap(find.text('Remove reminder'));
+    await tap(find.text('Done'));
+    await tap(find.text('Save changes'));
+    expect(repository.habits.single.reminders, isEmpty);
+    expect(scheduledHabits, isEmpty);
+    expect(alarmChip, findsNothing);
+    expect(categoryChip, findsOneWidget);
+  });
+
   testWidgets(
     'Language applies in place, persists, and can follow the device',
     (tester) async {
@@ -421,12 +619,8 @@ void main() {
     final settings = find.byType(SettingsScreen);
     expect(find.text('APP'), findsOneWidget);
     expect(find.text('ABOUT'), findsOneWidget);
-    for (final label in [
-      'Habit reminders',
-      'Backup & restore',
-      'Rate the app',
-      'Visit website',
-    ]) {
+    expect(find.widgetWithText(ListTile, 'Set per habit'), findsOneWidget);
+    for (final label in ['Backup & restore', 'Rate the app', 'Visit website']) {
       final tile = find.widgetWithText(ListTile, label);
       expect(
         find.descendant(of: tile, matching: find.text('Coming soon')),

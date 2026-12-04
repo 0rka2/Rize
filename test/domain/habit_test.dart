@@ -1,7 +1,66 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rize/data/reminder_check_in.dart';
 import 'package:rize/domain/habit.dart';
 
 void main() {
+  test('reminder check-ins add one, accept totals, and record completion', () {
+    final now = DateTime(2026, 12, 5, 8);
+    final day = shiftHabitDay(now, 0);
+    const count = Habit(id: 'count', name: 'Count', target: 3);
+    expect(applyReminderCheckIn(count, day, now, 'log', null)?.countOn(day), 1);
+    expect(applyReminderCheckIn(count, day, now, 'amount', '1.5'), isNull);
+    final complete = applyReminderCheckIn(count, day, now, 'complete', null)!;
+    expect(complete.countOn(day), 3);
+    expect(suppressReminderOn(complete, day), isTrue);
+    const measure = Habit(
+      id: 'measure',
+      name: 'Measure',
+      trackingMode: TrackingMode.measure,
+    );
+    expect(
+      applyReminderCheckIn(measure, day, now, 'amount', '0,5')?.countOn(day),
+      .5,
+    );
+    expect(applyReminderCheckIn(measure, day, now, 'amount', 'NaN'), isNull);
+    const yesNo = Habit(
+      id: 'yesno',
+      name: 'Yes/No',
+      trackingMode: TrackingMode.yesNo,
+    );
+    final checked = applyReminderCheckIn(yesNo, day, now, 'log', null)!;
+    expect(applyReminderCheckIn(checked, day, now, 'log', null), same(checked));
+  });
+
+  test('notification counter saves each step and can undo goal completion', () {
+    final day = DateTime(2026, 12, 5);
+    final now = day.add(const Duration(hours: 8));
+    const habit = Habit(
+      id: 'read',
+      name: 'Read',
+      target: 2,
+      tapAction: TapAction.enterTotal,
+    );
+
+    expect(
+      applyReminderCheckIn(habit, day, now, 'decrement', null),
+      same(habit),
+    );
+    final partial = applyReminderCheckIn(habit, day, now, 'increment', null)!;
+    expect(partial.countOn(day), 1);
+    final done = applyReminderCheckIn(partial, day, now, 'increment', null)!;
+    expect(done.countOn(day), 2);
+    expect(suppressReminderOn(done, day), isTrue);
+    expect(done.completionTimeOn(day), now.toUtc());
+
+    final undone = applyReminderCheckIn(done, day, now, 'decrement', null)!;
+    expect(undone.countOn(day), 1);
+    expect(suppressReminderOn(undone, day), isFalse);
+    expect(undone.completionTimeOn(day), isNull);
+
+    final edited = applyReminderCheckIn(undone, day, now, 'amount', '5')!;
+    expect(edited.countOn(day), 5);
+  });
+
   group('Habit', () {
     test('completion time follows the same-day goal transition', () {
       final first = DateTime(2026, 11, 30, 9);

@@ -8,6 +8,7 @@ import '../domain/habit_category.dart';
 import '../l10n/localized.dart';
 import 'habit_category_picker.dart';
 import 'habit_icons.dart';
+import 'habit_reminders_screen.dart';
 import 'repeat_picker_screen.dart';
 import 'unsaved_changes.dart';
 
@@ -73,6 +74,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   late BuildRepeatOptions _buildRepeat;
   late final List<Object> _initialValues;
   late List<HabitCategory> _categories;
+  late List<HabitReminder> _reminders;
   List<HabitCategory>? _initialCustomCategories;
   List<HabitCategory>? _customCategories;
   bool _loadingCategories = false;
@@ -98,6 +100,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
 
   bool get _hasUnsavedChanges {
     if (!listEquals(_categories, widget.habit?.categories ?? const []) ||
+        !listEquals(_reminders, widget.habit?.reminders ?? const []) ||
         _customCategoriesChanged) {
       return true;
     }
@@ -143,6 +146,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     _monthlyGoalTarget = habit?.monthlyGoalTarget ?? 1;
     _buildRepeat = habit?.buildRepeat ?? defaultBuildRepeat;
     _categories = habit?.categories ?? const [];
+    _reminders = habit?.reminders ?? const [];
     _initialValues = _values;
   }
 
@@ -208,6 +212,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
         weeklyGoalTarget: _weeklyGoalTarget,
         monthlyGoalTarget: _monthlyGoalTarget,
         buildRepeat: _buildRepeat,
+        reminders: _reminders,
         categories: _categories,
       ),
       _customCategoriesChanged ? _customCategories : null,
@@ -767,65 +772,90 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
       size: 18,
     );
 
-    return _card(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          key: const Key('streak-goal-selector'),
-          leading: leading(
-            isBuild ? Icons.event_repeat_outlined : Icons.flag_outlined,
-          ),
-          title: Text(isBuild ? strings.repeat : strings.streakGoal),
-          subtitle: Text(_goalPeriodLabel),
-          trailing: chevron,
-          onTap: _chooseGoalPeriod,
+        _card(
+          children: [
+            ListTile(
+              key: const Key('streak-goal-selector'),
+              leading: leading(
+                isBuild ? Icons.event_repeat_outlined : Icons.flag_outlined,
+              ),
+              title: Text(isBuild ? strings.repeat : strings.streakGoal),
+              subtitle: Text(_goalPeriodLabel),
+              trailing: chevron,
+              onTap: _chooseGoalPeriod,
+            ),
+          ],
         ),
-        Divider(height: 1, indent: 62, color: _outline.color),
-        ListTile(
-          key: const Key('habit-categories'),
-          leading: leading(Icons.category_outlined),
-          title: Text(strings.categories),
-          subtitle:
-              _categories.isEmpty
-                  ? Text(strings.none)
-                  : Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 4),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        for (final category in _categories)
-                          Chip(
-                            avatar: HabitCategoryIcon(category: category),
-                            iconTheme: IconThemeData(
-                              color: colors.onSurfaceVariant,
-                            ),
-                            label: Text(
-                              categoryLabel(context, category),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            backgroundColor: colors.onSurface.withValues(
-                              alpha: 0.06,
-                            ),
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            shape: const StadiumBorder(),
-                            side: BorderSide.none,
-                          ),
-                      ],
-                    ),
-                  ),
-          trailing:
-              _loadingCategories
-                  ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                  : chevron,
-          onTap: _loadingCategories ? null : _chooseCategories,
+        const SizedBox(height: 12),
+        HabitReminderTile(reminders: _reminders, onTap: _chooseReminders),
+        const SizedBox(height: 12),
+        _card(
+          children: [
+            ListTile(
+              key: const Key('habit-categories'),
+              leading: leading(Icons.category_outlined),
+              title: Text(strings.categories),
+              subtitle:
+                  _categories.isEmpty
+                      ? Text(strings.none)
+                      : Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final category in _categories)
+                              Chip(
+                                avatar: HabitCategoryIcon(category: category),
+                                iconTheme: IconThemeData(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                label: Text(
+                                  categoryLabel(context, category),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                backgroundColor: colors.onSurface.withValues(
+                                  alpha: 0.06,
+                                ),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                shape: const StadiumBorder(),
+                                side: BorderSide.none,
+                              ),
+                          ],
+                        ),
+                      ),
+              trailing:
+                  _loadingCategories
+                      ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                      : chevron,
+              onTap: _loadingCategories ? null : _chooseCategories,
+            ),
+          ],
         ),
       ],
     );
+  }
+
+  Future<void> _chooseReminders() async {
+    final reminders = await Navigator.of(context).push<List<HabitReminder>>(
+      MaterialPageRoute(
+        builder:
+            (_) => HabitRemindersScreen(
+              habitName: _nameController.text.trim(),
+              reminders: _reminders,
+              color: Color(_colorValue),
+            ),
+      ),
+    );
+    if (mounted && reminders != null) setState(() => _reminders = reminders);
   }
 
   BorderSide get _outline => BorderSide(

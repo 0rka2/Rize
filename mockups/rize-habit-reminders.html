@@ -1,0 +1,454 @@
+<div id="rize-habit-reminders" class="viz-dotted-background">
+  <article class="rize-phone" aria-label="Rize habit reminder mockup">
+    <section data-view="habit">
+      <header class="rize-header">
+        <span class="rize-icon" aria-hidden="true"><i data-lucide="book-open"></i></span>
+        <div>
+          <h2>Edit habit</h2>
+          <p>Read 10 pages</p>
+        </div>
+      </header>
+
+      <div class="rize-content">
+        <div class="rize-group">
+          <div class="rize-row">
+            <span class="rize-icon" aria-hidden="true"><i data-lucide="list-checks"></i></span>
+            <div><strong>Tracking</strong><span>Count · 10 pages</span></div>
+          </div>
+          <div class="rize-row">
+            <span class="rize-icon" aria-hidden="true"><i data-lucide="repeat-2"></i></span>
+            <div><strong>Repeat</strong><span>Every day</span></div>
+          </div>
+        </div>
+
+        <button type="button" class="rize-row rize-feature cursor-interaction" data-action="reminders">
+          <span class="rize-icon" aria-hidden="true"><i data-lucide="bell"></i></span>
+          <span><strong>Reminders</strong><span data-summary>Weekdays · 8:00 AM</span></span>
+          <i data-lucide="chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <footer class="rize-footer">
+        <p role="status" data-save-status hidden></p>
+        <button type="button" class="rize-primary cursor-interaction" data-action="save-habit">Save changes</button>
+      </footer>
+    </section>
+
+    <section data-view="reminders" hidden>
+      <header class="rize-header">
+        <button type="button" class="rize-back cursor-interaction" data-action="habit" aria-label="Back to habit">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+        </button>
+        <div><h2>Reminders</h2><p>Read 10 pages</p></div>
+      </header>
+
+      <div class="rize-content">
+        <p class="rize-hint">Reminders repeat on the days you choose and pause once the habit is done for the day.</p>
+        <p class="rize-empty" data-empty hidden>No reminders set</p>
+        <div class="rize-group" data-reminder-list></div>
+        <button type="button" class="rize-add cursor-interaction" data-action="add">
+          <i data-lucide="plus" aria-hidden="true"></i> Add reminder
+        </button>
+      </div>
+
+      <footer class="rize-footer">
+        <button type="button" class="rize-text cursor-interaction" data-action="preview">Preview notification</button>
+        <button type="button" class="rize-primary cursor-interaction" data-action="habit">Done</button>
+      </footer>
+    </section>
+
+    <section data-view="edit" hidden>
+      <header class="rize-header">
+        <button type="button" class="rize-back cursor-interaction" data-action="cancel-edit" aria-label="Cancel reminder edit">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+        </button>
+        <div><h2 data-edit-title>Add reminder</h2><p>Read 10 pages</p></div>
+      </header>
+
+      <form data-reminder-form>
+        <div class="rize-content">
+          <label class="rize-time">
+            <span class="rize-icon" aria-hidden="true"><i data-lucide="clock-3"></i></span>
+            <span>Time</span>
+            <input class="cursor-interaction" type="time" name="time" required>
+          </label>
+
+          <fieldset>
+            <legend>Repeat on</legend>
+            <div class="rize-days" data-days></div>
+            <p class="rize-error" role="alert" data-day-error hidden>Choose at least one day.</p>
+          </fieldset>
+          <button type="button" class="rize-text rize-remove cursor-interaction" data-action="remove">
+            <i data-lucide="trash-2" aria-hidden="true"></i> Remove reminder
+          </button>
+        </div>
+        <footer class="rize-footer">
+          <button type="submit" class="rize-primary cursor-interaction">Save reminder</button>
+        </footer>
+      </form>
+    </section>
+
+    <dialog class="rize-notification" aria-labelledby="rize-notification-title">
+      <div class="rize-notification-label">
+        <span class="rize-icon" aria-hidden="true"><i data-lucide="bell"></i></span>
+        <span>Rize</span>
+        <span data-notification-time></span>
+      </div>
+      <h2 id="rize-notification-title">Read 10 pages</h2>
+      <p>Time for your habit!</p>
+      <button type="button" class="rize-text cursor-interaction" data-action="close-preview">Close preview</button>
+    </dialog>
+  </article>
+</div>
+
+<style>
+  #rize-habit-reminders {
+    display: grid;
+    justify-items: center;
+    padding: 18px 8px;
+  }
+
+  #rize-habit-reminders .rize-phone {
+    --rize-bg: light-dark(#f5f5f7, #202124);
+    --rize-surface: light-dark(#fff, #2c2d30);
+    --rize-text: light-dark(#202124, #f5f5f5);
+    --rize-muted: light-dark(#5b5b65, #a1a1aa);
+    --rize-outline: light-dark(#dedee3, #44454a);
+    --rize-orange: light-dark(#f28500, #ff7a00);
+    --rize-orange-soft: light-dark(#fff1dc, #3f3025);
+    --rize-orange-line: light-dark(#e4b878, #805333);
+    --rize-error: light-dark(#a12820, #ffad9f);
+    width: min(100%, 390px);
+    border: 1px solid var(--rize-outline);
+    border-radius: 26px;
+    background: var(--rize-bg);
+    color: var(--rize-text);
+    box-shadow: 0 8px 24px #0002;
+    font: 400 14px/1.4 Roboto, system-ui, sans-serif;
+    overflow: clip;
+    container-type: inline-size;
+  }
+
+  #rize-habit-reminders *, #rize-habit-reminders *::before { box-sizing: border-box; }
+  #rize-habit-reminders [hidden] { display: none !important; }
+  #rize-habit-reminders h2, #rize-habit-reminders p { margin: 0; }
+  #rize-habit-reminders h2 { font: 700 21px/1.2 Roboto, system-ui, sans-serif; }
+  #rize-habit-reminders button { color: inherit; font: inherit; }
+  #rize-habit-reminders button:focus-visible, #rize-habit-reminders input:focus-visible {
+    outline: 2px solid var(--rize-text);
+    outline-offset: 2px;
+  }
+
+  #rize-habit-reminders .rize-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 74px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--rize-outline);
+    background: var(--rize-surface);
+  }
+
+  #rize-habit-reminders .rize-header p { margin-top: 2px; color: var(--rize-muted); }
+  #rize-habit-reminders .rize-content { display: grid; gap: 12px; padding: 16px; }
+  #rize-habit-reminders .rize-group { border: 1px solid var(--rize-outline); border-radius: 20px; background: var(--rize-surface); }
+  #rize-habit-reminders .rize-group:empty { display: none; }
+
+  #rize-habit-reminders .rize-row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 66px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+
+  #rize-habit-reminders button.rize-row { border: 0; border-radius: 19px; background: transparent; }
+  #rize-habit-reminders .rize-group .rize-row + .rize-row { border-top: 1px solid var(--rize-outline); }
+  #rize-habit-reminders .rize-row strong { display: block; font-size: 15px; font-weight: 650; }
+  #rize-habit-reminders .rize-row strong + span { display: block; margin-top: 2px; color: var(--rize-muted); }
+  #rize-habit-reminders .rize-row > svg { color: var(--rize-muted); }
+  #rize-habit-reminders button.rize-feature { border: 1px solid var(--rize-orange-line); background: var(--rize-orange-soft); }
+
+  #rize-habit-reminders .rize-icon, #rize-habit-reminders .rize-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--rize-orange-soft);
+  }
+
+  #rize-habit-reminders .rize-feature .rize-icon, #rize-habit-reminders .rize-notification-label .rize-icon {
+    background: var(--rize-orange);
+    color: #202124;
+  }
+
+  #rize-habit-reminders .rize-back { width: 44px; height: 44px; background: var(--rize-bg); }
+  #rize-habit-reminders .rize-icon svg, #rize-habit-reminders .rize-back svg { width: 19px; height: 19px; }
+  #rize-habit-reminders .rize-hint { color: var(--rize-muted); }
+  #rize-habit-reminders .rize-empty { padding: 12px 0; text-align: center; color: var(--rize-muted); }
+
+  #rize-habit-reminders .rize-footer {
+    display: grid;
+    gap: 6px;
+    padding: 10px 16px 13px;
+    border-top: 1px solid var(--rize-outline);
+    background: var(--rize-surface);
+    text-align: center;
+  }
+
+  #rize-habit-reminders .rize-primary, #rize-habit-reminders .rize-add, #rize-habit-reminders .rize-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    background: transparent;
+    font-weight: 650;
+  }
+
+  #rize-habit-reminders .rize-primary { min-height: 48px; background: var(--rize-orange); color: #202124; }
+  #rize-habit-reminders .rize-add { border-color: var(--rize-outline); background: var(--rize-surface); }
+  #rize-habit-reminders .rize-add svg, #rize-habit-reminders .rize-text svg { width: 17px; height: 17px; }
+  #rize-habit-reminders .rize-remove { justify-self: start; color: var(--rize-error); }
+
+  #rize-habit-reminders .rize-time {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 1px solid var(--rize-outline);
+    border-radius: 15px;
+    background: var(--rize-surface);
+    font-weight: 650;
+  }
+
+  #rize-habit-reminders input[type="time"] {
+    min-width: 0;
+    max-width: 60%;
+    min-height: 44px;
+    margin-inline-start: auto;
+    border: 0;
+    border-radius: 9px;
+    padding: 5px 8px;
+    background: var(--rize-bg);
+    color: var(--rize-text);
+    font: 650 16px Roboto, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #rize-habit-reminders fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  #rize-habit-reminders legend { padding: 2px 0 8px; font-weight: 650; }
+  #rize-habit-reminders .rize-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  #rize-habit-reminders .rize-day { position: relative; min-height: 44px; }
+
+  #rize-habit-reminders .rize-day input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  #rize-habit-reminders .rize-day span {
+    display: grid;
+    height: 100%;
+    place-items: center;
+    border: 1px solid var(--rize-outline);
+    border-radius: 10px;
+    background: var(--rize-surface);
+    color: var(--rize-muted);
+    font-size: 12px;
+  }
+
+  #rize-habit-reminders .rize-day input:checked + span {
+    border-color: var(--rize-orange-line);
+    background: var(--rize-orange-soft);
+    color: var(--rize-text);
+    font-weight: 750;
+    box-shadow: inset 0 -2px var(--rize-orange-line);
+  }
+
+  #rize-habit-reminders .rize-day input:focus-visible + span { outline: 2px solid var(--rize-text); outline-offset: 1px; }
+  #rize-habit-reminders .rize-error { margin-top: 8px; color: var(--rize-error); }
+
+  #rize-habit-reminders .rize-notification {
+    width: min(calc(100% - 32px), 346px);
+    padding: 16px;
+    border: 1px solid var(--rize-outline);
+    border-radius: 20px;
+    background: var(--rize-surface);
+    color: var(--rize-text);
+  }
+
+  #rize-habit-reminders .rize-notification::backdrop { background: #0007; }
+  #rize-habit-reminders .rize-notification-label { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--rize-muted); }
+  #rize-habit-reminders .rize-notification-label .rize-icon { width: 30px; height: 30px; border-radius: 8px; }
+  #rize-habit-reminders .rize-notification-label span:last-child { margin-inline-start: auto; }
+  #rize-habit-reminders .rize-notification p { margin-top: 4px; color: var(--rize-muted); }
+  #rize-habit-reminders .rize-notification button { margin-top: 8px; }
+
+  @container (max-width: 364px) {
+    #rize-habit-reminders .rize-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById('rize-habit-reminders');
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const form = root.querySelector('[data-reminder-form]');
+    const dayGroup = root.querySelector('[data-days]');
+    const timeInput = form.elements.time;
+    const dayError = root.querySelector('[data-day-error]');
+    const reminderList = root.querySelector('[data-reminder-list]');
+    const summary = root.querySelector('[data-summary]');
+    const previewButton = root.querySelector('[data-action="preview"]');
+    const saveStatus = root.querySelector('[data-save-status]');
+    const notification = root.querySelector('dialog');
+    const timeFormatter = new Intl.DateTimeFormat('en-NZ', { hour: 'numeric', minute: '2-digit', hour12: true });
+    let reminders = [{ time: '08:00', days: [0, 1, 2, 3, 4] }];
+    let editingIndex = null;
+
+    dayGroup.innerHTML = days.map((day, index) => `
+      <label class="rize-day">
+        <input class="cursor-interaction" type="checkbox" name="days" value="${index}" aria-label="${day}">
+        <span aria-hidden="true">${day.slice(0, 3)}</span>
+      </label>`).join('');
+    const dayInputs = Array.from(form.elements.days);
+
+    function timeLabel(time) {
+      const [hour, minute] = time.split(':').map(Number);
+      return timeFormatter.format(new Date(2000, 0, 1, hour, minute)).toUpperCase();
+    }
+
+    function dayLabel(selected) {
+      if (selected.length === days.length) return 'Daily';
+      if (selected.join() === '0,1,2,3,4') return 'Weekdays';
+      if (selected.join() === '5,6') return 'Weekends';
+      return selected.map(index => days[index].slice(0, 3)).join(', ');
+    }
+
+    function updateSummaries() {
+      const [first] = reminders;
+      summary.textContent = 'Off';
+      if (reminders.length === 1) summary.textContent = `${dayLabel(first.days)} · ${timeLabel(first.time)}`;
+      if (reminders.length > 1) summary.textContent = `${reminders.length} reminders`;
+      root.querySelector('[data-empty]').hidden = reminders.length > 0;
+      previewButton.hidden = reminders.length === 0;
+
+      reminderList.innerHTML = reminders.map((reminder, index) => `
+        <button type="button" class="rize-row cursor-interaction" data-action="edit" data-index="${index}">
+          <span class="rize-icon" aria-hidden="true"><i data-lucide="alarm-clock"></i></span>
+          <span><strong>${timeLabel(reminder.time)}</strong><span>${dayLabel(reminder.days)}</span></span>
+          <i data-lucide="chevron-right" aria-hidden="true"></i>
+        </button>`).join('');
+      globalThis.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
+    }
+
+    function showView(name, focusSelector) {
+      for (const view of root.querySelectorAll('[data-view]')) view.hidden = view.dataset.view !== name;
+      root.querySelector(focusSelector)?.focus();
+    }
+
+    function editReminder(index) {
+      editingIndex = index;
+      const reminder = reminders[index];
+      root.querySelector('[data-edit-title]').textContent = reminder ? 'Edit reminder' : 'Add reminder';
+      root.querySelector('[data-action="remove"]').hidden = !reminder;
+      timeInput.value = reminder?.time ?? '08:00';
+      dayInputs.forEach((input, day) => { input.checked = reminder ? reminder.days.includes(day) : true; });
+      dayError.hidden = true;
+      showView('edit', '[name="time"]');
+    }
+
+    function returnToReminders(index) {
+      const focusSelector = index === null ? '[data-action="add"]' : `[data-action="edit"][data-index="${index}"]`;
+      showView('reminders', focusSelector);
+    }
+
+    function restoreReminders(widgetState) {
+      const saved = widgetState?.modelContent?.reminders;
+      if (!Array.isArray(saved) || !saved.every(isValidReminder)) return;
+      reminders = structuredClone(saved);
+      updateSummaries();
+    }
+
+    function isValidReminder(reminder) {
+      return reminder && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(reminder.time) &&
+        Array.isArray(reminder.days) && reminder.days.length > 0 &&
+        reminder.days.every(day => Number.isInteger(day) && day >= 0 && day < days.length);
+    }
+
+    dayGroup.addEventListener('change', () => { dayError.hidden = true; });
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const selectedDays = dayInputs.filter(input => input.checked).map(input => Number(input.value));
+      if (selectedDays.length === 0) {
+        dayError.hidden = false;
+        dayInputs[0].focus();
+        return;
+      }
+
+      const index = editingIndex ?? reminders.length;
+      reminders[index] = { time: timeInput.value, days: selectedDays };
+      updateSummaries();
+      returnToReminders(index);
+    });
+
+    root.addEventListener('click', event => {
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+
+      switch (button.dataset.action) {
+        case 'habit':
+          showView('habit', '[data-action="reminders"]');
+          break;
+        case 'reminders':
+          saveStatus.hidden = true;
+          showView('reminders', '[data-action="add"]');
+          break;
+        case 'add':
+          editReminder(null);
+          break;
+        case 'edit':
+          editReminder(Number(button.dataset.index));
+          break;
+        case 'cancel-edit':
+          returnToReminders(editingIndex);
+          break;
+        case 'remove':
+          reminders.splice(editingIndex, 1);
+          updateSummaries();
+          returnToReminders(null);
+          break;
+        case 'preview':
+          root.querySelector('[data-notification-time]').textContent = timeLabel(reminders[0].time);
+          notification.showModal();
+          break;
+        case 'close-preview':
+          notification.close();
+          break;
+        case 'save-habit':
+          saveStatus.hidden = false;
+          saveStatus.textContent = 'Saved in this preview.';
+          window.openai?.setWidgetState?.({ modelContent: { reminders: structuredClone(reminders) } }).catch(() => {});
+          break;
+      }
+    });
+
+    window.addEventListener('openai:set_globals', event => restoreReminders(event.detail?.globals?.widgetState));
+    updateSummaries();
+    restoreReminders(window.openai?.widgetState);
+  })();
+</script>
