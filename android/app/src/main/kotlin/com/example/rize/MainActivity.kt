@@ -64,6 +64,21 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "permissions" -> result.success(reminderPermissions())
+                    "setDailyReminder" -> {
+                        try {
+                            HabitReminderReceiver.setDailyReminder(
+                                this,
+                                call.argument<Boolean>("enabled") == true,
+                                call.argument<Int>("minute") ?: 1080,
+                                call.argument<Int>("weekdays") ?: 31,
+                                call.argument<String>("title") ?: "Daily check-in reminder",
+                                call.argument<String>("body") ?: "You still have habits to complete today."
+                            )
+                            result.success(null)
+                        } catch (error: Exception) {
+                            result.error("daily_reminder_failed", error.message, null)
+                        }
+                    }
                     "requestNotificationPermission" -> requestNotificationPermission(result)
                     "openNotificationSettings" -> openSettings(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

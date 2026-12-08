@@ -240,6 +240,11 @@ class HabitRepository {
   Future<void> saveLanguage(String language) =>
       _saveAppSetting('language', language);
 
+  Future<String?> loadDailyReminder() => _loadAppSetting('daily_reminder');
+
+  Future<void> saveDailyReminder(String value) =>
+      _saveAppSetting('daily_reminder', value);
+
   Future<bool> loadWelcomeSeen() async =>
       await _loadAppSetting(_welcomeSeenKey) == 'true';
 

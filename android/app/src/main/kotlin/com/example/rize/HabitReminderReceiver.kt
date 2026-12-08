@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.view.View
@@ -38,6 +37,7 @@ class HabitReminderReceiver : BroadcastReceiver() {
 
             if (hasExactAlarmAccess(context) && dateKey(trigger) == dateKey(now)) {
                 notifyDueHabits(context, schedule, trigger, now)
+                notifyDailyReminder(context, schedule, trigger, now)
             }
         }
         scheduleNextAlarm(context, schedule, now)
@@ -45,9 +45,9 @@ class HabitReminderReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL = "habit_reminders"
-        private const val CHIME_CHANNEL = "habit_reminders_rize"
-        private const val BANNER_CHANNEL = "habit_reminders_banner"
+        private const val BANNER_CHANNEL = "habit_reminders_unified_sound_v2"
         private const val SCHEDULE = "schedule"
+        private const val DAILY_REMINDER = "daily_reminder"
         private const val TRIGGER = "trigger"
         private const val ALARM_ACTION = "com.example.rize.HABIT_REMINDER"
         private const val ACTION_TOKEN = "notification_action_token"
@@ -215,10 +215,23 @@ class HabitReminderReceiver : BroadcastReceiver() {
             preferences.edit().putString(SCHEDULE, payload).apply()
         }
 
+        fun setDailyReminder(context: Context, enabled: Boolean, minute: Int, weekdays: Int, title: String, body: String) {
+            val settings = JSONObject()
+                .put("enabled", enabled)
+                .put("minute", minute.coerceIn(0, 1439))
+                .put("weekdays", weekdays and 0x7f)
+                .put("title", title)
+                .put("body", body)
+            preferences(context).edit().putString(DAILY_REMINDER, settings.toString()).apply()
+            val schedule = JSONObject(preferences(context).getString(SCHEDULE, "{}") ?: "{}")
+            scheduleNextAlarm(context, schedule, System.currentTimeMillis())
+        }
+
         private fun scheduleNextAlarm(context: Context, schedule: JSONObject, now: Long) {
             val notifications = context.getSystemService(NotificationManager::class.java)
             val next = if (notifications.areNotificationsEnabled() && hasExactAlarmAccess(context)) {
-                habits(schedule).mapNotNull { nextOccurrence(it, now) }.minOrNull()
+                val daily = nextDailyOccurrence(context, schedule, now)
+                (habits(schedule).mapNotNull { nextOccurrence(it, now) } + listOfNotNull(daily)).minOrNull()
             } else {
                 null
             }
@@ -241,13 +254,92 @@ class HabitReminderReceiver : BroadcastReceiver() {
             preferences(context).edit().putLong(TRIGGER, next ?: 0L).apply()
         }
 
+        private fun nextDailyOccurrence(context: Context, schedule: JSONObject, after: Long): Long? {
+            val settings = preferences(context).getString(DAILY_REMINDER, null)?.let(::JSONObject) ?: return null
+            if (!settings.optBoolean("enabled")) return null
+            val days = schedule.optJSONArray("incompleteReminderDays") ?: return null
+            val minute = settings.optInt("minute", 1080)
+            for (offset in 0..365) {
+                val day = Calendar.getInstance().apply {
+                    timeInMillis = after
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    add(Calendar.DAY_OF_MONTH, offset)
+                }
+                if ((0 until days.length()).none { days.optString(it) == dateKey(day.timeInMillis) }) continue
+                val dayBit = 1 shl ((day.get(Calendar.DAY_OF_WEEK) + 5) % 7)
+                if (settings.optInt("weekdays", 31) and dayBit == 0) continue
+                val occurrence = (day.clone() as Calendar).apply {
+                    set(Calendar.HOUR_OF_DAY, minute / 60)
+                    set(Calendar.MINUTE, minute % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                if (occurrence > after) return occurrence
+            }
+            return null
+        }
+
+        private fun notifyDailyReminder(context: Context, schedule: JSONObject, trigger: Long, now: Long) {
+            val settings = preferences(context).getString(DAILY_REMINDER, null)?.let(::JSONObject) ?: return
+            if (!settings.optBoolean("enabled") ||
+                nextDailyOccurrence(context, schedule, trigger - 1)?.let { it <= now } != true
+            ) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled()) return
+            val soundName = context.resources.getResourceEntryName(R.raw.rize_reminder)
+            val sound = Uri.parse("android.resource://${context.packageName}/raw/$soundName")
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                reminderChannel(
+                    manager,
+                    schedule.optString("channelName", "Habit reminders"),
+                    sound,
+                    audioAttributes
+                )
+            } else {
+                null
+            }
+            @Suppress("DEPRECATION")
+            val builder = if (channel != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, channel)
+            } else {
+                Notification.Builder(context)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setSound(sound, audioAttributes)
+            }
+            val openApp = PendingIntent.getActivity(
+                context, 1,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            manager.notify(
+                "daily_habit_reminder", 1,
+                builder.setSmallIcon(R.drawable.ic_habit_reminder)
+                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setContentTitle(settings.optString("title"))
+                    .setContentText(settings.optString("body"))
+                    .setContentIntent(openApp)
+                    .setAutoCancel(true)
+                    .build()
+            )
+        }
+
         private fun nextOccurrence(habit: JSONObject, after: Long): Long? {
             val skipDate = habit.optString("skipDate")
             val reminders = objects(habit.getJSONArray("reminders"))
             for (offset in 0..7) {
                 val day = Calendar.getInstance().apply {
                     timeInMillis = after
-                    set(Calendar.HOUR_OF_DAY, 12)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
                     add(Calendar.DAY_OF_MONTH, offset)
                 }
                 if (dateKey(day.timeInMillis) == skipDate) continue
@@ -350,33 +442,12 @@ class HabitReminderReceiver : BroadcastReceiver() {
             sound: Uri,
             audioAttributes: AudioAttributes
         ): String {
-            val previous = manager.getNotificationChannel(CHIME_CHANNEL)
-                ?: manager.getNotificationChannel(CHANNEL)
-            if (manager.getNotificationChannel(BANNER_CHANNEL) == null && previous != null) {
-                val defaultSound = if (previous.id == CHIME_CHANNEL) {
-                    sound
-                } else {
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                }
-                val hasCustomSound = previous.sound != defaultSound ||
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && previous.hasUserSetSound())
-                val hasCustomImportance = previous.importance != NotificationManager.IMPORTANCE_DEFAULT ||
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && previous.hasUserSetImportance())
-                val hasCustomVisibility = previous.lockscreenVisibility in
-                    Notification.VISIBILITY_SECRET..Notification.VISIBILITY_PUBLIC
-                if (hasCustomSound || hasCustomImportance || previous.shouldVibrate() ||
-                    previous.shouldShowLights() || !previous.canShowBadge() || previous.canBypassDnd() ||
-                    hasCustomVisibility
-                ) {
-                    return previous.id
-                }
+            if (manager.getNotificationChannel(BANNER_CHANNEL) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(BANNER_CHANNEL, "Rize · $name", NotificationManager.IMPORTANCE_HIGH)
+                        .apply { setSound(sound, audioAttributes) }
+                )
             }
-
-            // Android locks channel importance after creation, so upgraded defaults use a new channel.
-            manager.createNotificationChannel(
-                NotificationChannel(BANNER_CHANNEL, "Rize · $name", NotificationManager.IMPORTANCE_HIGH)
-                    .apply { setSound(sound, audioAttributes) }
-            )
             return BANNER_CHANNEL
         }
 

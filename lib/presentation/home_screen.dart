@@ -450,7 +450,30 @@ class _HomeScreenState extends State<HomeScreen> {
       invalidAmount: strings.reminderInvalidAmount,
       reviewCheckIn: strings.reminderReviewCheckIn,
       checkInError: strings.checkInSaveError,
+      incompleteReminderDays: _incompleteReminderDays(habits),
     );
+  }
+
+  List<String> _incompleteReminderDays(List<Habit> habits) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final end = today.add(const Duration(days: 365));
+    final repeatMarks = {
+      for (final habit in habits)
+        habit.id: habit.repeatMarks(today, end, today: today),
+    };
+    return [
+      for (var offset = 0; offset <= 365; offset++)
+        if (habits.any((habit) {
+          final day = today.add(Duration(days: offset));
+          if (!habit.isActiveOn(day, today: today) ||
+              habit.isCompleteOn(day, today: today) ||
+              repeatMarks[habit.id]!.containsKey(dayKey(day))) {
+            return false;
+          }
+          return true;
+        }))
+          dayKey(today.add(Duration(days: offset))),
+    ];
   }
 
   void _replaceHabits(List<Habit> habits) {

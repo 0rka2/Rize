@@ -481,31 +481,36 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     fontWeight: FontWeight.w600,
                   )
                   : theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+                    color: colors.onSurface,
                   ),
           counterText: '',
           isDense: true,
           filled: true,
           fillColor: focusFill,
           constraints: const BoxConstraints(minHeight: 48),
-          contentPadding: EdgeInsets.fromLTRB(8, isName ? 12 : 10, 8, 8),
-          border: InputBorder.none,
-          enabledBorder:
-              isName ? UnderlineInputBorder(borderSide: dividerSide) : null,
-          focusedBorder: const UnderlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-            borderSide: BorderSide.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: dividerSide,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: dividerSide,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: colors.primary, width: 1.5),
           ),
         );
 
     return _card(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
           child: Row(
             children: [
               _habitIconEditor(),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   children: [
@@ -523,7 +528,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         isName: true,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     TextField(
                       key: const Key('habit-description'),
                       controller: _descriptionController,
@@ -537,16 +542,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             ],
           ),
         ),
-        Divider(
-          height: dividerSide.width,
-          thickness: dividerSide.width,
-          indent: 16,
-          endIndent: 16,
-          color: dividerSide.color,
-        ),
         ListTile(
           key: const Key('habit-color'),
-          minTileHeight: 54,
+          minTileHeight: 64,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           title: Text(
             strings.color,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -557,8 +556,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 44,
-                height: 22,
+                width: 48,
+                height: 28,
                 decoration: ShapeDecoration(
                   color: accent,
                   shape: StadiumBorder(side: _outline),
@@ -568,7 +567,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               Icon(
                 Icons.chevron_right_rounded,
                 color: colors.onSurfaceVariant,
-                size: 18,
+                size: 24,
               ),
             ],
           ),
@@ -581,7 +580,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   Widget _habitIconEditor() {
     final colors = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 84,
+      width: 72,
       height: 78,
       child: Stack(
         children: [

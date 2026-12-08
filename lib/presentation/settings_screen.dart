@@ -1,8 +1,15 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../data/habit_notifications.dart';
+import '../data/habit_repository.dart';
 import '../l10n/app_language.dart';
 import '../l10n/localized.dart';
 import 'help_screen.dart';
+import 'habit_reminders_screen.dart';
 
 String _themeLabel(BuildContext context, ThemeMode mode) => switch (mode) {
   ThemeMode.dark => l10n(context).darkTheme,
@@ -16,6 +23,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onChanged,
     required this.language,
     required this.onLanguageChanged,
+    required this.repository,
     super.key,
   });
 
@@ -23,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function(ThemeMode) onChanged;
   final AppLanguage language;
   final Future<void> Function(AppLanguage) onLanguageChanged;
+  final HabitRepository repository;
 
   void _openPage(BuildContext context, Widget screen) {
     Navigator.of(
@@ -113,7 +122,12 @@ class SettingsScreen extends StatelessWidget {
                   _SettingsTile(
                     title: strings.habitReminders,
                     icon: Icons.notifications_outlined,
-                    status: strings.reminderSettingsHint,
+                    status: strings.dailyReminder,
+                    onTap:
+                        () => _openPage(
+                          context,
+                          DailyHabitReminderScreen(repository: repository),
+                        ),
                   ),
                   _SettingsTile(
                     title: strings.help,
@@ -142,6 +156,320 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class DailyHabitReminderScreen extends StatefulWidget {
+  const DailyHabitReminderScreen({required this.repository, super.key});
+
+  final HabitRepository repository;
+
+  @override
+  State<DailyHabitReminderScreen> createState() =>
+      _DailyHabitReminderScreenState();
+}
+
+class _DailyHabitReminderScreenState extends State<DailyHabitReminderScreen> {
+  bool _enabled = false;
+  TimeOfDay _time = const TimeOfDay(hour: 18, minute: 0);
+  int _weekdays = 0x1f;
+  final _titleController = TextEditingController();
+  final _messageController = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final value = await widget.repository.loadDailyReminder();
+      if (value != null && value.startsWith('{')) {
+        final settings = jsonDecode(value) as Map<String, dynamic>;
+        final minute = settings['minute'] as int?;
+        if (minute != null && minute >= 0 && minute < 1440) {
+          _enabled = settings['enabled'] as bool? ?? false;
+          _time = TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
+          _weekdays = settings['weekdays'] as int? ?? 0x1f;
+          _titleController.text = settings['title'] as String? ?? '';
+          _messageController.text = settings['message'] as String? ?? '';
+        }
+      } else if (value != null) {
+        final parts = value.split(':');
+        final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
+        if (minute != null && minute >= 0 && minute < 1440) {
+          _enabled = parts[0] == 'true';
+          _time = TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
+        }
+      }
+    } catch (_) {
+      // Keep the default reminder settings if storage is unavailable.
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final strings = l10n(context);
+    if (_enabled && _weekdays == 0) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.reminderNeedsDay)));
+      return;
+    }
+    setState(() => _saving = true);
+    final minute = _time.hour * 60 + _time.minute;
+    try {
+      await widget.repository.saveDailyReminder(
+        jsonEncode({
+          'enabled': _enabled,
+          'minute': minute,
+          'weekdays': _weekdays,
+          'title': _titleController.text.trim(),
+          'message': _messageController.text.trim(),
+        }),
+      );
+      await HabitNotifications.setDailyReminder(
+        enabled: _enabled,
+        minuteOfDay: minute,
+        weekdays: _weekdays,
+        title:
+            _titleController.text.trim().isEmpty
+                ? strings.dailyReminder
+                : _titleController.text.trim(),
+        body:
+            _messageController.text.trim().isEmpty
+                ? strings.dailyReminderMessage
+                : _messageController.text.trim(),
+      );
+      if (_enabled && mounted) {
+        await requestHabitReminderPermissions(context);
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(strings.dailyReminderSaveError)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _repeatSummary(BuildContext context) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final weekdays = [
+      for (var day = 1; day <= 7; day++)
+        if (_weekdays & (1 << (day - 1)) != 0)
+          DateFormat.E(locale).format(DateTime(2024, 1, day)),
+    ];
+    if (_weekdays == 0x7f) return l10n(context).daily;
+    if (_weekdays == 0x1f) return l10n(context).weekdays;
+    if (_weekdays == 0x60) return l10n(context).weekends;
+    return weekdays.isEmpty ? l10n(context).reminderOff : weekdays.join(', ');
+  }
+
+  Future<void> _chooseRepeat() async {
+    final weekdays = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => ReminderRepeatScreen(selectedDays: _weekdays),
+      ),
+    );
+    if (weekdays != null && mounted) setState(() => _weekdays = weekdays);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = l10n(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.dailyReminder)),
+      body:
+          _loading
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                strings.dailyReminderInstruction,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodyLarge?.copyWith(
+                                  color:
+                                      Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            Switch(
+                              value: _enabled,
+                              activeTrackColor:
+                                  Theme.of(context).colorScheme.primary,
+                              activeThumbColor:
+                                  Theme.of(context).colorScheme.onPrimary,
+                              inactiveTrackColor:
+                                  Theme.of(context).colorScheme.outlineVariant,
+                              inactiveThumbColor:
+                                  Theme.of(context).colorScheme.surface,
+                              onChanged:
+                                  _saving
+                                      ? null
+                                      : (value) =>
+                                          setState(() => _enabled = value),
+                            ),
+                          ],
+                        ),
+                        Opacity(
+                          opacity: _enabled ? 1 : 0.5,
+                          child: IgnorePointer(
+                            ignoring: !_enabled,
+                            child: SizedBox(
+                              height: 220,
+                              child: Builder(
+                                builder: (context) {
+                                  final cupertinoTheme = CupertinoTheme.of(
+                                    context,
+                                  );
+                                  return CupertinoTheme(
+                                    data: cupertinoTheme.copyWith(
+                                      textTheme: cupertinoTheme.textTheme
+                                          .copyWith(
+                                            dateTimePickerTextStyle:
+                                                cupertinoTheme
+                                                    .textTheme
+                                                    .dateTimePickerTextStyle
+                                                    .copyWith(
+                                                      fontSize: 30,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                          ),
+                                    ),
+                                    child: CupertinoDatePicker(
+                                      mode: CupertinoDatePickerMode.time,
+                                      itemExtent: 46,
+                                      use24hFormat:
+                                          MediaQuery.alwaysUse24HourFormatOf(
+                                            context,
+                                          ),
+                                      initialDateTime: DateTime(
+                                        2024,
+                                        1,
+                                        1,
+                                        _time.hour,
+                                        _time.minute,
+                                      ),
+                                      onDateTimeChanged:
+                                          (value) => setState(
+                                            () =>
+                                                _time = TimeOfDay.fromDateTime(
+                                                  value,
+                                                ),
+                                          ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        Card(
+                          child: ListTile(
+                            title: Text(strings.reminderRepeatOn),
+                            subtitle: Text(_repeatSummary(context)),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: _enabled ? _chooseRepeat : null,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          strings.customNotification,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          enabled: _enabled,
+                          controller: _titleController,
+                          maxLength: 60,
+                          decoration: _customReminderInput(
+                            context,
+                            placeholder: strings.customTitle,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          enabled: _enabled,
+                          controller: _messageController,
+                          maxLength: 140,
+                          minLines: 1,
+                          maxLines: 2,
+                          decoration: _customReminderInput(
+                            context,
+                            placeholder: strings.customMessage,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: _saving ? null : _save,
+                          child: Text(
+                            _saving ? strings.saving : strings.saveReminder,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+    );
+  }
+}
+
+InputDecoration _customReminderInput(
+  BuildContext context, {
+  required String placeholder,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final shape = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide(color: colors.outlineVariant),
+  );
+  return InputDecoration(
+    hintText: placeholder,
+    filled: true,
+    fillColor: colors.surfaceContainerHighest,
+    counterText: '',
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    border: shape,
+    enabledBorder: shape,
+    disabledBorder: shape,
+    focusedBorder: shape.copyWith(
+      borderSide: BorderSide(color: colors.primary, width: 1.5),
+    ),
+  );
 }
 
 class _SettingsOptionsScreen<T> extends StatefulWidget {

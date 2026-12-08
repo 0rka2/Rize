@@ -156,6 +156,7 @@ class _RizeAppState extends State<RizeApp> {
                 onChanged: _changeThemeMode,
                 language: _language,
                 onLanguageChanged: _changeLanguage,
+                repository: widget.repository,
               ),
             ),
   );

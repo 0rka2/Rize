@@ -31,6 +31,7 @@ class HabitNotifications {
     required String invalidAmount,
     required String reviewCheckIn,
     required String checkInError,
+    required List<String> incompleteReminderDays,
   }) async {
     if (!_isAndroid) return;
     final today = DateTime.now();
@@ -72,6 +73,7 @@ class HabitNotifications {
           'invalidAmount': invalidAmount,
           'reviewCheckIn': reviewCheckIn,
           'checkInError': checkInError,
+          'incompleteReminderDays': incompleteReminderDays,
           'habits': schedules,
         }),
       );
@@ -79,6 +81,30 @@ class HabitNotifications {
       // Flutter widget tests have no Android host.
     } on PlatformException catch (error) {
       debugPrint('Could not schedule habit reminders: $error');
+    }
+  }
+
+  static Future<void> setDailyReminder({
+    required bool enabled,
+    required int minuteOfDay,
+    required int weekdays,
+    required String title,
+    required String body,
+  }) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setDailyReminder', {
+        'enabled': enabled,
+        'minute': minuteOfDay,
+        'weekdays': weekdays,
+        'title': title,
+        'body': body,
+      });
+    } on MissingPluginException {
+      rethrow;
+    } on PlatformException catch (error) {
+      debugPrint('Could not schedule daily habit reminder: $error');
+      rethrow;
     }
   }
 

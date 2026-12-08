@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -195,72 +196,6 @@ class _HabitRemindersScreenState extends State<HabitRemindersScreen> {
     });
   }
 
-  Future<void> _preview() => showDialog<void>(
-    context: context,
-    barrierColor: const Color(0x77000000),
-    builder: (context) {
-      final strings = l10n(context);
-      final theme = Theme.of(context);
-      final muted = theme.colorScheme.onSurfaceVariant;
-      return Dialog(
-        constraints: const BoxConstraints(maxWidth: 346),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: theme.colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: _border(context),
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const _IconBadge(
-                    Icons.notifications_none_rounded,
-                    filled: true,
-                    size: 30,
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(child: Text('Rize')),
-                  Text(
-                    habitReminderTime(
-                      _reminders.first.minuteOfDay,
-                    ).format(context),
-                    style: TextStyle(color: muted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                widget.habitName.isEmpty ? strings.newHabit : widget.habitName,
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                strings.reminderNotificationBody,
-                style: TextStyle(color: muted),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.onSurface,
-                ),
-                child: Text(strings.closeReminderPreview),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final strings = l10n(context);
@@ -335,18 +270,6 @@ class _HabitRemindersScreenState extends State<HabitRemindersScreen> {
             icon: const Icon(Icons.add_rounded, size: 18),
             label: Text(strings.addReminder),
           ),
-          if (_reminders.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: _preview,
-              style: TextButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: colors.onSurface,
-              ),
-              icon: const Icon(Icons.notifications_none_rounded, size: 18),
-              label: Text(strings.previewNotification),
-            ),
-          ],
           const SizedBox(height: 16),
           Text(
             strings.reminderScheduleHint,
@@ -453,9 +376,15 @@ class _ReminderEditorState extends State<_ReminderEditor> {
   late var _time = habitReminderTime(widget.initial?.minuteOfDay ?? 8 * 60);
   late var _days = widget.initial?.weekdays ?? repeatAllDays;
 
-  Future<void> _pickTime() async {
-    final time = await showTimePicker(context: context, initialTime: _time);
-    if (mounted && time != null) setState(() => _time = time);
+  Future<void> _chooseRepeat() async {
+    final selectedDays = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => ReminderRepeatScreen(selectedDays: _days),
+      ),
+    );
+    if (mounted && selectedDays != null) {
+      setState(() => _days = selectedDays);
+    }
   }
 
   void _save() {
@@ -482,62 +411,52 @@ class _ReminderEditorState extends State<_ReminderEditor> {
       footerLabel: strings.saveReminder,
       onSubmit: _days == 0 ? null : _save,
       children: [
-        Material(
+        SizedBox(
+          height: 220,
+          child: Builder(
+            builder: (context) {
+              final cupertinoTheme = CupertinoTheme.of(context);
+              return CupertinoTheme(
+                data: cupertinoTheme.copyWith(
+                  textTheme: cupertinoTheme.textTheme.copyWith(
+                    dateTimePickerTextStyle: cupertinoTheme
+                        .textTheme.dateTimePickerTextStyle
+                        .copyWith(fontSize: 30, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.time,
+                  itemExtent: 46,
+                  use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+                  initialDateTime: DateTime(
+                    2024,
+                    1,
+                    1,
+                    _time.hour,
+                    _time.minute,
+                  ),
+                  onDateTimeChanged: (value) => setState(
+                    () => _time = TimeOfDay.fromDateTime(value),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          margin: EdgeInsets.zero,
           color: colors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15),
             side: _border(context),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: _pickTime,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              child: Row(
-                children: [
-                  const _IconBadge(Icons.schedule_rounded),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      strings.reminderTime,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Flexible(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.scaffoldBackgroundColor,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text(
-                        _time.format(context),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: ListTile(
+            title: Text(strings.reminderRepeatOn),
+            subtitle: Text(_daysLabel(context, _days)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _chooseRepeat,
           ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          strings.reminderRepeatOn,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        _WeekdayButtons(
-          days: _days,
-          onToggle: (day) => setState(() => _days ^= 1 << day),
         ),
         if (_days == 0)
           Padding(
@@ -570,83 +489,62 @@ class _ReminderEditorState extends State<_ReminderEditor> {
   }
 }
 
-class _WeekdayButtons extends StatelessWidget {
-  const _WeekdayButtons({required this.days, required this.onToggle});
+class ReminderRepeatScreen extends StatefulWidget {
+  const ReminderRepeatScreen({required this.selectedDays, super.key});
 
-  final int days;
-  final ValueChanged<int> onToggle;
+  final int selectedDays;
+
+  @override
+  State<ReminderRepeatScreen> createState() => _ReminderRepeatScreenState();
+}
+
+class _ReminderRepeatScreenState extends State<ReminderRepeatScreen> {
+  late int _selectedDays = widget.selectedDays;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context).toString();
-    final shortDay = DateFormat.E(locale);
-    final fullDay = DateFormat.EEEE(locale);
-    final minimumWidth = MediaQuery.textScalerOf(context).scale(12) * 3.75;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 4.0;
-        final columns =
-            constraints.maxWidth >= minimumWidth * 7 + gap * 6
-                ? 7
-                : ((constraints.maxWidth + gap) / (minimumWidth + gap))
-                    .floor()
-                    .clamp(1, 4);
-        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (var day = 0; day < 7; day++)
-              SizedBox(
-                width: width,
-                child: Tooltip(
-                  message: fullDay.format(_weekday(day)),
-                  child: Semantics(
-                    selected: days & (1 << day) != 0,
-                    child: OutlinedButton(
-                      onPressed: () => onToggle(day),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 52),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 2,
-                          vertical: 6,
-                        ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor:
-                            days & (1 << day) != 0
-                                ? _warmSurface(context)
-                                : colors.surface,
-                        foregroundColor:
-                            days & (1 << day) != 0
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                        side:
-                            days & (1 << day) != 0
-                                ? _warmBorder(context)
-                                : _border(context),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        shortDay.format(_weekday(day)),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight:
-                              days & (1 << day) != 0
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                        ),
-                      ),
+    final strings = l10n(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return Scaffold(
+      appBar: AppBar(
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.back),
+        ),
+        title: Text(strings.reminderRepeatOn),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: Column(
+              children: [
+                for (var day = 1; day <= 7; day++)
+                  CheckboxListTile(
+                    title: Text(
+                      DateFormat.EEEE(locale).format(DateTime(2024, 1, day)),
                     ),
+                    value: _selectedDays & (1 << (day - 1)) != 0,
+                    onChanged: (selected) => setState(() {
+                      if (selected == true) {
+                        _selectedDays |= 1 << (day - 1);
+                      } else {
+                        _selectedDays &= ~(1 << (day - 1));
+                      }
+                    }),
                   ),
-                ),
-              ),
-          ],
-        );
-      },
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _selectedDays == 0
+                ? null
+                : () => Navigator.pop(context, _selectedDays),
+            child: Text(strings.done),
+          ),
+        ],
+      ),
     );
   }
 }
