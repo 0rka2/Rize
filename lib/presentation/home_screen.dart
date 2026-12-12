@@ -825,6 +825,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: OverallScreen(
                 today: today,
                 isLoading: _isLoading,
+                habits: _habits,
                 storageMessage:
                     _hasStorageError ? const _StorageMessage() : null,
                 completionBetween:

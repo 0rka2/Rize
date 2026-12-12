@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../domain/habit.dart';
+import '../domain/rank_progress.dart';
 import '../l10n/localized.dart';
 import 'habit_icons.dart';
+import 'rank_copy.dart';
 
 const _tabularFigures = [FontFeature.tabularFigures()];
 
@@ -24,6 +26,7 @@ class OverallScreen extends StatefulWidget {
     required this.today,
     required this.isLoading,
     required this.completionBetween,
+    required this.habits,
     required this.onOpenHabit,
     this.storageMessage,
     super.key,
@@ -33,6 +36,7 @@ class OverallScreen extends StatefulWidget {
   final bool isLoading;
   final Map<DateTime, DayCompletion> Function(DateTime start, DateTime end)
   completionBetween;
+  final List<Habit> habits;
   final Future<void> Function(Habit habit) onOpenHabit;
   final Widget? storageMessage;
 
@@ -120,6 +124,8 @@ class _OverallScreenState extends State<OverallScreen> {
         if (widget.isLoading)
           const Center(child: CircularProgressIndicator())
         else ...[
+          _RankCard(habits: widget.habits, today: today),
+          const SizedBox(height: 10),
           _MonthlySummary(completion: completion),
           const SizedBox(height: 10),
           _MonthCalendar(
@@ -145,6 +151,293 @@ class _OverallScreenState extends State<OverallScreen> {
           ],
         ],
       ],
+    );
+  }
+}
+
+class _RankCard extends StatelessWidget {
+  const _RankCard({required this.habits, required this.today});
+
+  final List<Habit> habits;
+  final DateTime today;
+
+  String _rankName(HabitRank rank, BuildContext context) => switch (rank) {
+    HabitRank.ember => l10n(context).rankEmber,
+    HabitRank.spark => l10n(context).rankSpark,
+    HabitRank.flame => l10n(context).rankFlame,
+    HabitRank.blaze => l10n(context).rankBlaze,
+    HabitRank.inferno => l10n(context).rankInferno,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = calculateRankProgress(habits, today);
+    final rank = progress.rank;
+    final nextRank = rank.next;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final rankName = _rankName(rank, context);
+    final rankAsset = 'assets/ranks/${rank.name}.png';
+
+    return _OverallCard(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            top: -8,
+            end: -8,
+            child: IconButton(
+              tooltip: l10n(context).rankInfoTitle,
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed:
+                  () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const _RankInfoDialog(),
+                  ),
+            ),
+          ),
+          Column(
+            children: [
+              Image.asset(
+                rankAsset,
+                width: 96,
+                height: 96,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                l10n(context).currentRank,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                rankName,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (nextRank != null) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n(context).nextRank(_rankName(nextRank, context)),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      l10n(
+                        context,
+                      ).rankDays(progress.days, progress.daysToNextRank),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontFeatures: _tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                LinearProgressIndicator(
+                  value: progress.progress,
+                  minHeight: 10,
+                  borderRadius: BorderRadius.circular(8),
+                  color: colors.primary,
+                  backgroundColor: colors.onSurfaceVariant.withValues(
+                    alpha: 0.24,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n(context).daysToNextRank(progress.daysRemaining),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Text(
+                  l10n(context).highestRank,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final item in HabitRank.values)
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Opacity(
+                            opacity: item == rank ? 1 : 0.48,
+                            child: Image.asset(
+                              'assets/ranks/${item.name}.png',
+                              width: item == rank ? 38 : 30,
+                              height: item == rank ? 38 : 30,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _rankName(item, context),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: item == rank ? colors.primary : null,
+                              fontWeight:
+                                  item == rank
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RankInfoDialog extends StatefulWidget {
+  const _RankInfoDialog();
+
+  @override
+  State<_RankInfoDialog> createState() => _RankInfoDialogState();
+}
+
+class _RankInfoDialogState extends State<_RankInfoDialog> {
+  static const _slides = [
+    (
+      rank: 'ember',
+      title: 'Build your flame',
+      body: 'Every perfect day adds a little more fire.',
+    ),
+    (
+      rank: 'spark',
+      title: 'A spark becomes a flame',
+      body: 'Keep showing up for your habits and watch your rank grow.',
+    ),
+    (
+      rank: 'flame',
+      title: 'Every flame can rise again',
+      body:
+          'Miss a day and your rank cools a little. Start again and build it back.',
+    ),
+  ];
+
+  final _controller = PageController();
+  var _currentPage = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Dialog(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+        child: SizedBox(
+          height: 390,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n(context).rankInfoTitle,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n(context).close,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: PageView.builder(
+                  controller: _controller,
+                  itemCount: _slides.length,
+                  onPageChanged: (page) => setState(() => _currentPage = page),
+                  itemBuilder: (context, index) {
+                    final slide = _slides[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Image.asset(
+                            'assets/ranks/${slide.rank}.png',
+                            width: 120,
+                            height: 120,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            slide.title,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            slide.body,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < _slides.length; index++)
+                    Container(
+                      width: index == _currentPage ? 18 : 7,
+                      height: 7,
+                      margin: const EdgeInsetsDirectional.only(end: 5),
+                      decoration: BoxDecoration(
+                        color:
+                            index == _currentPage
+                                ? colors.primary
+                                : colors.onSurfaceVariant.withValues(
+                                  alpha: 0.35,
+                                ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
