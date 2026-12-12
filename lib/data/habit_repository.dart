@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -8,7 +10,7 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 14;
+  static const _databaseVersion = 15;
   static const _welcomeSeenKey = 'welcome_seen';
   static const _createAppSettings = '''
     CREATE TABLE app_settings (
@@ -105,6 +107,7 @@ class HabitRepository {
             habit_id TEXT NOT NULL,
             day TEXT NOT NULL,
             content TEXT NOT NULL,
+            image_path TEXT,
             PRIMARY KEY (habit_id, day),
             FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
           )
@@ -226,6 +229,9 @@ class HabitRepository {
         await database.execute(
           "ALTER TABLE habits ADD COLUMN reminders TEXT NOT NULL DEFAULT '[]'",
         );
+      }
+      if (oldVersion < 15) {
+        await database.execute('ALTER TABLE notes ADD COLUMN image_path TEXT');
       }
     },
   );
@@ -723,9 +729,82 @@ class HabitRepository {
     };
   }
 
-  Future<void> saveNote(String habitId, DateTime day, String content) async {
+  Future<Map<String, String>> loadNoteImages(String habitId) async {
     final database = await _db;
-    await _writeNote(database, habitId, day, content);
+    final rows = await database.query(
+      'notes',
+      columns: ['day', 'image_path'],
+      where: 'habit_id = ? AND image_path IS NOT NULL',
+      whereArgs: [habitId],
+    );
+    return {
+      for (final row in rows) row['day'] as String: row['image_path'] as String,
+    };
+  }
+
+  Future<String?> saveNote(
+    String habitId,
+    DateTime day,
+    String content, {
+    Uint8List? imageBytes,
+    String? imageExtension,
+    bool removeImage = false,
+  }) async {
+    final database = await _db;
+    final key = dayKey(day);
+    final rows = await database.query(
+      'notes',
+      columns: ['image_path'],
+      where: 'habit_id = ? AND day = ?',
+      whereArgs: [habitId, key],
+    );
+    final oldImagePath =
+        rows.isEmpty ? null : rows.first['image_path'] as String?;
+    if (content.trim().isEmpty) {
+      await database.delete(
+        'notes',
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habitId, key],
+      );
+      if (oldImagePath != null) {
+        final oldFile = File(oldImagePath);
+        if (await oldFile.exists()) await oldFile.delete();
+      }
+      return null;
+    }
+    String? imagePath = oldImagePath;
+    if (imageBytes != null) {
+      final directory = Directory(
+        path.join(await getDatabasesPath(), 'note_images'),
+      );
+      await directory.create(recursive: true);
+      final candidateExtension = (imageExtension ?? 'jpg').replaceAll('.', '');
+      final extension =
+          RegExp(r'^[a-zA-Z0-9]{1,8}$').hasMatch(candidateExtension)
+              ? candidateExtension
+              : 'jpg';
+      final imageVersion = DateTime.now().microsecondsSinceEpoch;
+      imagePath = path.join(
+        directory.path,
+        '${habitId}_${key}_$imageVersion.$extension',
+      );
+      await File(imagePath).writeAsBytes(imageBytes, flush: true);
+    } else if (removeImage) {
+      imagePath = null;
+    }
+    await database.insert('notes', {
+      'habit_id': habitId,
+      'day': key,
+      'content': content.trim(),
+      'image_path': imagePath,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if ((removeImage || imageBytes != null) &&
+        oldImagePath != null &&
+        oldImagePath != imagePath) {
+      final oldFile = File(oldImagePath);
+      if (await oldFile.exists()) await oldFile.delete();
+    }
+    return imagePath;
   }
 
   static Future<void> _writeNote(
@@ -736,13 +815,32 @@ class HabitRepository {
   ) async {
     final key = dayKey(day);
     if (content.trim().isEmpty) {
+      final rows = await database.query(
+        'notes',
+        columns: ['image_path'],
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habitId, key],
+      );
       await database.delete(
         'notes',
         where: 'habit_id = ? AND day = ?',
         whereArgs: [habitId, key],
       );
+      final imagePath =
+          rows.isEmpty ? null : rows.first['image_path'] as String?;
+      if (imagePath != null) {
+        final imageFile = File(imagePath);
+        if (await imageFile.exists()) await imageFile.delete();
+      }
       return;
     }
+    final updated = await database.update(
+      'notes',
+      {'content': content.trim()},
+      where: 'habit_id = ? AND day = ?',
+      whereArgs: [habitId, key],
+    );
+    if (updated > 0) return;
     await database.insert('notes', {
       'habit_id': habitId,
       'day': key,

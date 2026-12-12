@@ -45,6 +45,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   late DateTime _selectedDay;
   late DateTime _visibleMonth;
   Map<String, String> _notes = {};
+  Map<String, String> _noteImages = {};
   bool _loadingNotes = true;
   bool _noteError = false;
 
@@ -61,9 +62,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   Future<void> _loadNotes() async {
     try {
       final notes = await widget.repository.loadNotes(_habit.id);
+      final images = await widget.repository.loadNoteImages(_habit.id);
       if (!mounted) return;
       setState(() {
         _notes = notes;
+        _noteImages = images;
         _loadingNotes = false;
         _noteError = false;
       });
@@ -106,21 +109,31 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       day: day,
       habit: _habit,
       notes: _notes,
+      imagePaths: _noteImages,
       repository: widget.repository,
       allowDateChange: allowDateChange,
       onSetSlip: widget.onSetSlipDay == null ? null : _setSlipForDay,
     );
     if (savedNote == null || !mounted) return;
 
-    _applyNoteChange(dayKey(savedNote.day), savedNote.content);
+    _applyNoteChange(
+      dayKey(savedNote.day),
+      savedNote.content,
+      savedNote.imagePath,
+    );
   }
 
-  void _applyNoteChange(String key, String content) {
+  void _applyNoteChange(String key, String content, String? imagePath) {
     setState(() {
       if (content.isEmpty) {
         _notes.remove(key);
       } else {
         _notes[key] = content;
+      }
+      if (imagePath == null) {
+        _noteImages.remove(key);
+      } else {
+        _noteImages[key] = imagePath;
       }
       _noteError = false;
     });
@@ -461,6 +474,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     for (final entry in recentNotes)
                       _NotePreviewCard(
                         entry: entry,
+                        hasImage: _noteImages.containsKey(entry.key),
                         onTap: () => _editNoteForDay(_dateFromKey(entry.key)),
                       ),
                 ],
@@ -560,6 +574,7 @@ class HabitNotesScreen extends StatefulWidget {
 
 class _HabitNotesScreenState extends State<HabitNotesScreen> {
   late Map<String, String> _notes;
+  Map<String, String> _noteImages = {};
   late Habit _habit;
   bool _loading = true;
   bool _loadError = false;
@@ -575,9 +590,11 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
   Future<void> _loadNotes() async {
     try {
       final notes = await widget.repository.loadNotes(widget.habit.id);
+      final images = await widget.repository.loadNoteImages(widget.habit.id);
       if (!mounted) return;
       setState(() {
         _notes = notes;
+        _noteImages = images;
         _loading = false;
         _loadError = false;
       });
@@ -603,6 +620,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       day: day,
       habit: _habit,
       notes: _notes,
+      imagePaths: _noteImages,
       repository: widget.repository,
       allowDateChange: allowDateChange,
       onSetSlip: widget.onSetSlipDay == null ? null : _setSlipForDay,
@@ -616,6 +634,11 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       updated.remove(key);
     } else {
       updated[key] = content;
+    }
+    if (savedNote.imagePath == null) {
+      _noteImages.remove(key);
+    } else {
+      _noteImages[key] = savedNote.imagePath!;
     }
     setState(() => _notes = updated);
     widget.onNotesChanged(Map.of(updated));
@@ -695,6 +718,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                     for (final entry in _sortedNotes)
                       _FullNoteCard(
                         entry: entry,
+                        hasImage: _noteImages.containsKey(entry.key),
                         dateLabel: _dateLabel(entry.key),
                         onEdit: () => _editNote(_dateFromKey(entry.key)),
                       ),
@@ -707,11 +731,13 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
 class _FullNoteCard extends StatelessWidget {
   const _FullNoteCard({
     required this.entry,
+    required this.hasImage,
     required this.dateLabel,
     required this.onEdit,
   });
 
   final MapEntry<String, String> entry;
+  final bool hasImage;
   final String dateLabel;
   final VoidCallback onEdit;
 
@@ -752,11 +778,15 @@ class _FullNoteCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: l10n(context).editNote,
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                ),
+                if (hasImage)
+                  Tooltip(
+                    message: l10n(context).noteImageAttached,
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
             Text(
@@ -773,9 +803,14 @@ class _FullNoteCard extends StatelessWidget {
 }
 
 class _NotePreviewCard extends StatelessWidget {
-  const _NotePreviewCard({required this.entry, required this.onTap});
+  const _NotePreviewCard({
+    required this.entry,
+    required this.hasImage,
+    required this.onTap,
+  });
 
   final MapEntry<String, String> entry;
+  final bool hasImage;
   final VoidCallback onTap;
 
   @override
@@ -803,12 +838,27 @@ class _NotePreviewCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (hasImage)
+                    Tooltip(
+                      message: l10n(context).noteImageAttached,
+                      child: Icon(
+                        Icons.image_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(

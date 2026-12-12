@@ -1024,11 +1024,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     }
 
     FocusScope.of(context).unfocus();
+    final noteImages = await widget.repository.loadNoteImages(_habit.id);
     final savedNote = await showHabitNoteEditor(
       context,
       day: widget.today,
       habit: _habit,
       notes: {if (_note.isNotEmpty) dayKey(widget.today): _note},
+      imagePaths: noteImages,
       repository: widget.repository,
       allowDateChange: false,
       onSetSlip: _setNoteSlip,

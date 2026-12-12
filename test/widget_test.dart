@@ -25,6 +25,7 @@ class _MemoryHabitRepository extends HabitRepository {
   List<Habit> habits = [];
   List<HabitCategory> customCategories = [];
   final Map<String, String> notes = {};
+  final Map<String, String> noteImages = {};
   bool failSavingNotes = false;
   bool failSavingHabits = false;
   Duration saveDelay = Duration.zero;
@@ -75,7 +76,18 @@ class _MemoryHabitRepository extends HabitRepository {
   Future<Map<String, String>> loadNotes(String habitId) async => notes;
 
   @override
-  Future<void> saveNote(String habitId, DateTime day, String content) async {
+  Future<Map<String, String>> loadNoteImages(String habitId) async =>
+      noteImages;
+
+  @override
+  Future<String?> saveNote(
+    String habitId,
+    DateTime day,
+    String content, {
+    Uint8List? imageBytes,
+    String? imageExtension,
+    bool removeImage = false,
+  }) async {
     if (failSavingNotes) throw StateError('Unable to save note');
     final key = dayKey(day);
     if (content.isEmpty) {
@@ -83,6 +95,8 @@ class _MemoryHabitRepository extends HabitRepository {
     } else {
       notes[key] = content;
     }
+    if (removeImage) noteImages.remove(key);
+    return noteImages[key];
   }
 }
 
