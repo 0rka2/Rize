@@ -1,4 +1,6 @@
-//DATABASE
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
@@ -8,11 +10,27 @@ import '../domain/habit_category.dart';
 
 class HabitRepository {
   static const _databaseName = 'rize.db';
-  static const _databaseVersion = 10;
+  static const _databaseVersion = 15;
+  static const _welcomeSeenKey = 'welcome_seen';
+  static const _createAppSettings = '''
+    CREATE TABLE app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  ''';
   static const _createNoteSlips = '''
     CREATE TABLE note_slips (
       habit_id TEXT NOT NULL,
       day TEXT NOT NULL,
+      PRIMARY KEY (habit_id, day),
+      FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
+    )
+  ''';
+  static const _createCompletionTimes = '''
+    CREATE TABLE completion_times (
+      habit_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      completed_at INTEGER NOT NULL,
       PRIMARY KEY (habit_id, day),
       FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
     )
@@ -32,18 +50,28 @@ class HabitRepository {
   Future<Database> get _db => _database ??= _openDatabase();
 
   Future<Database> _openDatabase() async {
-    final databasesPath = await getDatabasesPath();
-    return openDatabase(
-      path.join(databasesPath, _databaseName),
-      version: _databaseVersion,
-      onConfigure: (database) async {
-        await database.execute('PRAGMA foreign_keys = ON');
-      },
-      onCreate: (database, version) async {
-        final repeatColumns = _repeatDefaults.entries.map(
-          (entry) => '${entry.key} INTEGER NOT NULL DEFAULT ${entry.value}',
-        );
-        await database.execute('''
+    final databasePath = path.join(await getDatabasesPath(), _databaseName);
+    try {
+      return await _openDatabaseAt(databasePath);
+    } on DatabaseException catch (error) {
+      // Android can report a failed COMMIT after the schema version was saved.
+      if (!error.toString().contains('there is no current transaction'))
+        rethrow;
+      return _openDatabaseAt(databasePath);
+    }
+  }
+
+  Future<Database> _openDatabaseAt(String databasePath) => openDatabase(
+    databasePath,
+    version: _databaseVersion,
+    onConfigure: (database) async {
+      await database.execute('PRAGMA foreign_keys = ON');
+    },
+    onCreate: (database, version) async {
+      final repeatColumns = _repeatDefaults.entries.map(
+        (entry) => '${entry.key} INTEGER NOT NULL DEFAULT ${entry.value}',
+      );
+      await database.execute('''
           CREATE TABLE habits (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -61,10 +89,11 @@ class HabitRepository {
             start_date TEXT,
             archived_on TEXT,
             ${repeatColumns.join(', ')},
-            quit_limit REAL NOT NULL DEFAULT 0
+            quit_limit REAL NOT NULL DEFAULT 0,
+            reminders TEXT NOT NULL DEFAULT '[]'
           )
         ''');
-        await database.execute('''
+      await database.execute('''
           CREATE TABLE check_ins (
             habit_id TEXT NOT NULL,
             day TEXT NOT NULL,
@@ -73,50 +102,53 @@ class HabitRepository {
             FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
           )
         ''');
-        await database.execute('''
+      await database.execute('''
           CREATE TABLE notes (
             habit_id TEXT NOT NULL,
             day TEXT NOT NULL,
             content TEXT NOT NULL,
+            image_path TEXT,
             PRIMARY KEY (habit_id, day),
             FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
           )
         ''');
-        await database.execute(_createNoteSlips);
-        await _createCategories(database);
-      },
-      onUpgrade: (database, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN target INTEGER NOT NULL DEFAULT 1",
-          );
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN unit TEXT NOT NULL DEFAULT 'times'",
-          );
-          await database.execute(
-            'ALTER TABLE check_ins ADD COLUMN count INTEGER NOT NULL DEFAULT 1',
-          );
-        }
-        if (oldVersion < 3) {
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN description TEXT NOT NULL DEFAULT ''",
-          );
-          await database.execute(
-            'ALTER TABLE habits ADD COLUMN color_value INTEGER NOT NULL DEFAULT 4294932992',
-          );
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN icon TEXT NOT NULL DEFAULT 'spa'",
-          );
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN habit_type TEXT NOT NULL DEFAULT 'build'",
-          );
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN tracking_mode TEXT NOT NULL DEFAULT 'count'",
-          );
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN tap_action TEXT NOT NULL DEFAULT 'addOne'",
-          );
-          await database.execute('''
+      await database.execute(_createNoteSlips);
+      await database.execute(_createCompletionTimes);
+      await _createCategories(database);
+      await database.execute(_createAppSettings);
+    },
+    onUpgrade: (database, oldVersion, newVersion) async {
+      if (oldVersion < 2) {
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN target INTEGER NOT NULL DEFAULT 1",
+        );
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN unit TEXT NOT NULL DEFAULT 'times'",
+        );
+        await database.execute(
+          'ALTER TABLE check_ins ADD COLUMN count INTEGER NOT NULL DEFAULT 1',
+        );
+      }
+      if (oldVersion < 3) {
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+        );
+        await database.execute(
+          'ALTER TABLE habits ADD COLUMN color_value INTEGER NOT NULL DEFAULT 4294932992',
+        );
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN icon TEXT NOT NULL DEFAULT 'spa'",
+        );
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN habit_type TEXT NOT NULL DEFAULT 'build'",
+        );
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN tracking_mode TEXT NOT NULL DEFAULT 'count'",
+        );
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN tap_action TEXT NOT NULL DEFAULT 'addOne'",
+        );
+        await database.execute('''
             CREATE TABLE check_ins_new (
               habit_id TEXT NOT NULL,
               day TEXT NOT NULL,
@@ -125,15 +157,13 @@ class HabitRepository {
               FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
             )
           ''');
-          await database.execute('''
+        await database.execute('''
             INSERT INTO check_ins_new (habit_id, day, count)
             SELECT habit_id, day, count FROM check_ins
           ''');
-          await database.execute('DROP TABLE check_ins');
-          await database.execute(
-            'ALTER TABLE check_ins_new RENAME TO check_ins',
-          );
-          await database.execute('''
+        await database.execute('DROP TABLE check_ins');
+        await database.execute('ALTER TABLE check_ins_new RENAME TO check_ins');
+        await database.execute('''
             CREATE TABLE notes (
               habit_id TEXT NOT NULL,
               day TEXT NOT NULL,
@@ -142,53 +172,115 @@ class HabitRepository {
               FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
             )
           ''');
-        }
-        if (oldVersion < 4) {
-          await database.execute(
-            "ALTER TABLE habits ADD COLUMN goal_period TEXT NOT NULL DEFAULT 'none'",
-          );
-          await database.execute(
-            'ALTER TABLE habits ADD COLUMN weekly_goal_target INTEGER NOT NULL DEFAULT 1',
-          );
-          await database.execute(
-            'ALTER TABLE habits ADD COLUMN monthly_goal_target INTEGER NOT NULL DEFAULT 1',
-          );
-        }
-        if (oldVersion < 5) {
-          await database.execute(
-            'ALTER TABLE habits ADD COLUMN start_date TEXT',
-          );
-          await database.execute('''
+      }
+      if (oldVersion < 4) {
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN goal_period TEXT NOT NULL DEFAULT 'none'",
+        );
+        await database.execute(
+          'ALTER TABLE habits ADD COLUMN weekly_goal_target INTEGER NOT NULL DEFAULT 1',
+        );
+        await database.execute(
+          'ALTER TABLE habits ADD COLUMN monthly_goal_target INTEGER NOT NULL DEFAULT 1',
+        );
+      }
+      if (oldVersion < 5) {
+        await database.execute('ALTER TABLE habits ADD COLUMN start_date TEXT');
+        await database.execute('''
             UPDATE habits
             SET start_date = date('now', 'localtime')
             WHERE habit_type = 'quit'
           ''');
-        }
-        if (oldVersion < 6) {
-          for (final entry in _repeatDefaults.entries) {
-            await database.execute(
-              'ALTER TABLE habits ADD COLUMN ${entry.key} INTEGER NOT NULL DEFAULT ${entry.value}',
-            );
-          }
-        }
-        if (oldVersion < 7) {
+      }
+      if (oldVersion < 6) {
+        for (final entry in _repeatDefaults.entries) {
           await database.execute(
-            'ALTER TABLE habits ADD COLUMN quit_limit REAL NOT NULL DEFAULT 0',
+            'ALTER TABLE habits ADD COLUMN ${entry.key} INTEGER NOT NULL DEFAULT ${entry.value}',
           );
         }
-        if (oldVersion < 8) {
-          await database.execute(_createNoteSlips);
-        }
-        if (oldVersion < 9) {
-          await _createCategories(database);
-        }
-        if (oldVersion < 10) {
-          await database.execute(
-            'ALTER TABLE habits ADD COLUMN archived_on TEXT',
-          );
-        }
-      },
+      }
+      if (oldVersion < 7) {
+        await database.execute(
+          'ALTER TABLE habits ADD COLUMN quit_limit REAL NOT NULL DEFAULT 0',
+        );
+      }
+      if (oldVersion < 8) {
+        await database.execute(_createNoteSlips);
+      }
+      if (oldVersion < 9) {
+        await _createCategories(database);
+      }
+      if (oldVersion < 10) {
+        await database.execute(
+          'ALTER TABLE habits ADD COLUMN archived_on TEXT',
+        );
+      }
+      if (oldVersion < 11) {
+        await database.execute(_createAppSettings);
+      }
+      if (oldVersion < 12) {
+        // Existing installations already started using Rize.
+        await _saveWelcomeSeen(database);
+      }
+      if (oldVersion < 13) {
+        await database.execute(_createCompletionTimes);
+      }
+      if (oldVersion < 14) {
+        await database.execute(
+          "ALTER TABLE habits ADD COLUMN reminders TEXT NOT NULL DEFAULT '[]'",
+        );
+      }
+      if (oldVersion < 15) {
+        await database.execute('ALTER TABLE notes ADD COLUMN image_path TEXT');
+      }
+    },
+  );
+
+  Future<String?> loadThemeMode() => _loadAppSetting('theme_mode');
+
+  Future<void> saveThemeMode(String mode) =>
+      _saveAppSetting('theme_mode', mode);
+
+  Future<String?> loadLanguage() => _loadAppSetting('language');
+
+  Future<void> saveLanguage(String language) =>
+      _saveAppSetting('language', language);
+
+  Future<String?> loadDailyReminder() => _loadAppSetting('daily_reminder');
+
+  Future<void> saveDailyReminder(String value) =>
+      _saveAppSetting('daily_reminder', value);
+
+  Future<bool> loadWelcomeSeen() async =>
+      await _loadAppSetting(_welcomeSeenKey) == 'true';
+
+  Future<void> saveWelcomeSeen() async => _saveWelcomeSeen(await _db);
+
+  static Future<void> _saveWelcomeSeen(DatabaseExecutor database) async {
+    await database.insert('app_settings', {
+      'key': _welcomeSeenKey,
+      'value': 'true',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<String?> _loadAppSetting(String key) async {
+    final database = await _db;
+    final rows = await database.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
     );
+    return rows.isEmpty ? null : rows.single['value'] as String;
+  }
+
+  Future<void> _saveAppSetting(String key, String value) async {
+    final database = await _db;
+    await database.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<void> _createCategories(DatabaseExecutor database) async {
@@ -235,6 +327,7 @@ class HabitRepository {
   Future<List<Habit>> _loadHabits(Transaction transaction) async {
     final habitRows = await transaction.query('habits', orderBy: 'rowid');
     final checkInRows = await transaction.query('check_ins');
+    final completionRows = await transaction.query('completion_times');
     final slipRows = await transaction.query('note_slips');
     final categoryRows = await transaction.rawQuery('''
       SELECT habit_categories.habit_id, categories.*
@@ -243,6 +336,7 @@ class HabitRepository {
       ORDER BY categories.position
     ''');
     final countsByHabit = <String, Map<String, num>>{};
+    final timesByHabit = <String, Map<String, DateTime>>{};
     final slipsByHabit = <String, Set<String>>{};
     final categoriesByHabit = <String, List<HabitCategory>>{};
 
@@ -250,6 +344,16 @@ class HabitRepository {
       final habitId = row['habit_id'] as String;
       final counts = countsByHabit.putIfAbsent(habitId, () => <String, num>{});
       counts[row['day'] as String] = (row['count'] as num).toDouble();
+    }
+    for (final row in completionRows) {
+      final times = timesByHabit.putIfAbsent(
+        row['habit_id'] as String,
+        () => {},
+      );
+      times[row['day'] as String] = DateTime.fromMicrosecondsSinceEpoch(
+        row['completed_at'] as int,
+        isUtc: true,
+      );
     }
     for (final row in slipRows) {
       slipsByHabit
@@ -304,6 +408,11 @@ class HabitRepository {
               fillMonths: row['repeat_fill_months'] == 1,
               fillGaps: row['repeat_fill_gaps'] == 1,
             ),
+            reminders: List.unmodifiable([
+              for (final reminder
+                  in jsonDecode(row['reminders'] as String) as List)
+                (minuteOfDay: reminder[0] as int, weekdays: reminder[1] as int),
+            ]),
             startDate:
                 row['start_date'] == null
                     ? null
@@ -313,6 +422,7 @@ class HabitRepository {
                     ? null
                     : DateTime.parse(row['archived_on'] as String),
             dailyCounts: countsByHabit[row['id']] ?? const <String, double>{},
+            completionTimes: timesByHabit[row['id']] ?? const {},
             noteSlipDays: slipsByHabit[row['id']] ?? const {},
             categories: List.unmodifiable(categoriesByHabit[row['id']] ?? []),
           ),
@@ -322,15 +432,27 @@ class HabitRepository {
 
   Future<void> saveHabits(
     List<Habit> habits, {
+    List<Habit>? previousHabits,
     List<HabitCategory>? customCategories,
     ({String habitId, DateTime day, String content})? note,
   }) async {
     final database = await _db;
     await database.transaction((transaction) async {
+      final earlier = {
+        for (final habit in previousHabits ?? <Habit>[]) habit.id: habit,
+      };
       if (customCategories != null) {
         await _saveCustomCategories(transaction, customCategories);
       }
       final existingRows = await transaction.query('habits', columns: ['id']);
+      final savedCompletionTimes = <String, Map<String, int>>{};
+      for (final row in await transaction.query('completion_times')) {
+        final times = savedCompletionTimes.putIfAbsent(
+          row['habit_id'] as String,
+          () => {},
+        );
+        times[row['day'] as String] = row['completed_at'] as int;
+      }
       final savedSlips = <String, Set<String>>{};
       for (final row in await transaction.query('note_slips')) {
         savedSlips
@@ -356,6 +478,7 @@ class HabitRepository {
       }
 
       for (final habit in habits) {
+        final baseline = earlier[habit.id];
         if (existingIds.contains(habit.id)) {
           await transaction.update(
             'habits',
@@ -376,7 +499,8 @@ class HabitRepository {
           savedCategoryIds[habit.id] ?? const {},
         );
 
-        final previousSlips = savedSlips[habit.id] ?? const <String>{};
+        final previousSlips =
+            baseline?.noteSlipDays ?? savedSlips[habit.id] ?? const <String>{};
         for (final day in previousSlips.difference(habit.noteSlipDays)) {
           await transaction.delete(
             'note_slips',
@@ -388,7 +512,7 @@ class HabitRepository {
           await transaction.insert('note_slips', {
             'habit_id': habit.id,
             'day': day,
-          });
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
 
         final savedCheckIns = await transaction.query(
@@ -402,7 +526,8 @@ class HabitRepository {
             row['day'] as String: (row['count'] as num).toDouble(),
         };
 
-        for (final removedDay in savedCounts.keys.toSet().difference(
+        final previousCounts = baseline?.dailyCounts ?? savedCounts;
+        for (final removedDay in previousCounts.keys.toSet().difference(
           habit.dailyCounts.keys.toSet(),
         )) {
           await transaction.delete(
@@ -412,6 +537,7 @@ class HabitRepository {
           );
         }
         for (final entry in habit.dailyCounts.entries) {
+          if (previousCounts[entry.key] == entry.value) continue;
           final previousCount = savedCounts[entry.key];
           if (previousCount == null) {
             await transaction.insert('check_ins', {
@@ -428,11 +554,97 @@ class HabitRepository {
             );
           }
         }
+        await _saveCompletionTimes(
+          transaction,
+          habit,
+          baseline?.completionTimes.map(
+                (day, time) => MapEntry(day, time.microsecondsSinceEpoch),
+              ) ??
+              savedCompletionTimes[habit.id] ??
+              const {},
+        );
       }
       if (note != null) {
         await _writeNote(transaction, note.habitId, note.day, note.content);
       }
     });
+  }
+
+  Future<Habit?> updateReminderCheckIn(
+    String id,
+    DateTime day,
+    Habit? Function(Habit) change,
+  ) async {
+    final database = await _db;
+    return database.transaction((transaction) async {
+      final current =
+          (await _loadHabits(transaction))
+              .where(
+                (habit) =>
+                    habit.id == id &&
+                    habit.archivedOn == null &&
+                    habit.reminders.isNotEmpty,
+              )
+              .firstOrNull;
+      if (current == null) return null;
+      final updated = change(current);
+      if (updated == null || identical(current, updated)) return updated;
+
+      final key = dayKey(day);
+      final count = updated.dailyCounts[key];
+      if (count == null) {
+        await transaction.delete(
+          'check_ins',
+          where: 'habit_id = ? AND day = ?',
+          whereArgs: [id, key],
+        );
+      } else {
+        await transaction.insert('check_ins', {
+          'habit_id': id,
+          'day': key,
+          'count': count,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (!updated.hasNoteSlipOn(day) && current.hasNoteSlipOn(day)) {
+        await transaction.delete(
+          'note_slips',
+          where: 'habit_id = ? AND day = ?',
+          whereArgs: [id, key],
+        );
+      }
+      await _saveCompletionTimes(
+        transaction,
+        updated,
+        current.completionTimes.map(
+          (day, time) => MapEntry(day, time.microsecondsSinceEpoch),
+        ),
+      );
+      return updated;
+    });
+  }
+
+  static Future<void> _saveCompletionTimes(
+    Transaction transaction,
+    Habit habit,
+    Map<String, int> previousTimes,
+  ) async {
+    for (final day in previousTimes.keys) {
+      if (habit.completionTimes.containsKey(day)) continue;
+      await transaction.delete(
+        'completion_times',
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habit.id, day],
+      );
+    }
+    for (final entry in habit.completionTimes.entries) {
+      final time = entry.value.microsecondsSinceEpoch;
+      if (previousTimes[entry.key] == time) continue;
+      await transaction.insert('completion_times', {
+        'habit_id': habit.id,
+        'day': entry.key,
+        'completed_at': time,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   static Future<void> _saveCustomCategories(
@@ -517,9 +729,82 @@ class HabitRepository {
     };
   }
 
-  Future<void> saveNote(String habitId, DateTime day, String content) async {
+  Future<Map<String, String>> loadNoteImages(String habitId) async {
     final database = await _db;
-    await _writeNote(database, habitId, day, content);
+    final rows = await database.query(
+      'notes',
+      columns: ['day', 'image_path'],
+      where: 'habit_id = ? AND image_path IS NOT NULL',
+      whereArgs: [habitId],
+    );
+    return {
+      for (final row in rows) row['day'] as String: row['image_path'] as String,
+    };
+  }
+
+  Future<String?> saveNote(
+    String habitId,
+    DateTime day,
+    String content, {
+    Uint8List? imageBytes,
+    String? imageExtension,
+    bool removeImage = false,
+  }) async {
+    final database = await _db;
+    final key = dayKey(day);
+    final rows = await database.query(
+      'notes',
+      columns: ['image_path'],
+      where: 'habit_id = ? AND day = ?',
+      whereArgs: [habitId, key],
+    );
+    final oldImagePath =
+        rows.isEmpty ? null : rows.first['image_path'] as String?;
+    if (content.trim().isEmpty) {
+      await database.delete(
+        'notes',
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habitId, key],
+      );
+      if (oldImagePath != null) {
+        final oldFile = File(oldImagePath);
+        if (await oldFile.exists()) await oldFile.delete();
+      }
+      return null;
+    }
+    String? imagePath = oldImagePath;
+    if (imageBytes != null) {
+      final directory = Directory(
+        path.join(await getDatabasesPath(), 'note_images'),
+      );
+      await directory.create(recursive: true);
+      final candidateExtension = (imageExtension ?? 'jpg').replaceAll('.', '');
+      final extension =
+          RegExp(r'^[a-zA-Z0-9]{1,8}$').hasMatch(candidateExtension)
+              ? candidateExtension
+              : 'jpg';
+      final imageVersion = DateTime.now().microsecondsSinceEpoch;
+      imagePath = path.join(
+        directory.path,
+        '${habitId}_${key}_$imageVersion.$extension',
+      );
+      await File(imagePath).writeAsBytes(imageBytes, flush: true);
+    } else if (removeImage) {
+      imagePath = null;
+    }
+    await database.insert('notes', {
+      'habit_id': habitId,
+      'day': key,
+      'content': content.trim(),
+      'image_path': imagePath,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if ((removeImage || imageBytes != null) &&
+        oldImagePath != null &&
+        oldImagePath != imagePath) {
+      final oldFile = File(oldImagePath);
+      if (await oldFile.exists()) await oldFile.delete();
+    }
+    return imagePath;
   }
 
   static Future<void> _writeNote(
@@ -530,13 +815,32 @@ class HabitRepository {
   ) async {
     final key = dayKey(day);
     if (content.trim().isEmpty) {
+      final rows = await database.query(
+        'notes',
+        columns: ['image_path'],
+        where: 'habit_id = ? AND day = ?',
+        whereArgs: [habitId, key],
+      );
       await database.delete(
         'notes',
         where: 'habit_id = ? AND day = ?',
         whereArgs: [habitId, key],
       );
+      final imagePath =
+          rows.isEmpty ? null : rows.first['image_path'] as String?;
+      if (imagePath != null) {
+        final imageFile = File(imagePath);
+        if (await imageFile.exists()) await imageFile.delete();
+      }
       return;
     }
+    final updated = await database.update(
+      'notes',
+      {'content': content.trim()},
+      where: 'habit_id = ? AND day = ?',
+      whereArgs: [habitId, key],
+    );
+    if (updated > 0) return;
     await database.insert('notes', {
       'habit_id': habitId,
       'day': key,
@@ -545,6 +849,10 @@ class HabitRepository {
   }
 
   Map<String, Object?> _habitValues(Habit habit) => {
+    'reminders': jsonEncode([
+      for (final reminder in habit.reminders)
+        [reminder.minuteOfDay, reminder.weekdays],
+    ]),
     'name': habit.name,
     'description': habit.description,
     'color_value': habit.colorValue,

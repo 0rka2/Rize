@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
 
 typedef RepeatSelection =
@@ -10,23 +12,17 @@ typedef RepeatSelection =
       BuildRepeatOptions options,
     });
 
-String specificDaysLabel(int weekdays) {
-  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+String specificDaysLabel(BuildContext context, int weekdays) {
+  final names = [for (var day = 1; day <= 7; day++) shortWeekday(context, day)];
   return switch (weekdays) {
-    repeatAllDays => 'Every day',
-    repeatWeekdays => 'Mon–Fri',
+    repeatAllDays => l10n(context).everyDay,
+    repeatWeekdays => l10n(context).weekdaysRange,
     _ => [
       for (var index = 0; index < names.length; index++)
         if (weekdays & (1 << index) != 0) names[index],
     ].join(', '),
   };
 }
-
-const _background = Color(0xFF111113);
-const _surface = Color(0xFF19191B);
-const _border = Color(0xFF2C2C2E);
-const _muted = Color(0xFFA1A1AA);
-const _text = Color(0xFFF4F4F5);
 
 class RepeatPickerScreen extends StatefulWidget {
   const RepeatPickerScreen({required this.habit, super.key});
@@ -45,11 +41,25 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     GoalPeriod.monthly,
     GoalPeriod.everyFewDays,
   ];
+  static const _darkBackground = Color(0xFF111113);
+  static const _darkForeground = Color(0xFFF4F4F5);
 
   late final RepeatSelection _initial;
   late RepeatSelection _draft;
   bool _showWeekdays = false;
 
+  ThemeData get _theme => Theme.of(context);
+  bool get _isDark => _theme.brightness == Brightness.dark;
+  Color get _background =>
+      _isDark ? _darkBackground : _theme.scaffoldBackgroundColor;
+  Color get _surface =>
+      _isDark ? const Color(0xFF19191B) : _theme.colorScheme.surface;
+  Color get _border =>
+      _isDark
+          ? const Color(0xFF2C2C2E)
+          : _theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.2);
+  Color get _muted => _theme.colorScheme.onSurfaceVariant;
+  Color get _text => _isDark ? _darkForeground : _theme.colorScheme.onSurface;
   Color get _accent => Color(widget.habit.colorValue);
   Color get _selection =>
       Color.alphaBlend(_accent.withValues(alpha: 0.08), _surface);
@@ -57,8 +67,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
       Color.alphaBlend(_accent.withValues(alpha: 0.15), _surface);
   Color get _onAccent =>
       ThemeData.estimateBrightnessForColor(_accent) == Brightness.dark
-          ? _text
-          : _background;
+          ? _darkForeground
+          : _darkBackground;
 
   @override
   void initState() {
@@ -164,20 +174,22 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Back',
+                        tooltip: l10n(context).back,
                         onPressed: _back,
                         style: IconButton.styleFrom(
                           backgroundColor: _surface,
                           foregroundColor: _text,
-                          side: const BorderSide(color: _border),
+                          side: BorderSide(color: _border),
                         ),
                         icon: const Icon(Icons.chevron_left_rounded, size: 21),
                       ),
                       Expanded(
                         child: Text(
-                          _showWeekdays ? 'On specific days' : 'Goal & Streak',
+                          _showWeekdays
+                              ? l10n(context).onSpecificDays
+                              : l10n(context).goalAndStreak,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                             color: _text,
@@ -212,13 +224,12 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
   }
 
   List<Widget> _repeatContent(Habit habit, DateTime today) => [
-    _heading('Repeat'),
+    _heading(l10n(context).repeat),
     _panel(
       Column(
         children: [
           for (final period in _periods) ...[
-            if (period != _periods.first)
-              const Divider(height: 1, color: _border),
+            if (period != _periods.first) Divider(height: 1, color: _border),
             _option(period),
           ],
         ],
@@ -243,7 +254,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
               : Icons.remove_circle_outline,
           size: 16,
         ),
-        label: const Text('No repeat goal'),
+        label: Text(l10n(context).noRepeatGoal),
       ),
     ),
   ];
@@ -252,12 +263,15 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     final selected = _draft.period == period;
     final specificDays = period == GoalPeriod.specificDays;
     final (label, dots) = switch (period) {
-      GoalPeriod.daily => ('Every day', repeatAllDays),
-      GoalPeriod.specificDays => ('On specific days', _draft.options.weekdays),
-      GoalPeriod.weekly => ('Times a week', 0x15),
-      GoalPeriod.monthly => ('Times a month', 0x4b),
-      GoalPeriod.everyFewDays => ('Every few days', 0x49),
-      GoalPeriod.none => ('No repeat goal', 0),
+      GoalPeriod.daily => (l10n(context).everyDay, repeatAllDays),
+      GoalPeriod.specificDays => (
+        l10n(context).onSpecificDays,
+        _draft.options.weekdays,
+      ),
+      GoalPeriod.weekly => (l10n(context).timesPerWeek, 0x15),
+      GoalPeriod.monthly => (l10n(context).timesPerMonth, 0x4b),
+      GoalPeriod.everyFewDays => (l10n(context).everyFewDays, 0x49),
+      GoalPeriod.none => (l10n(context).noRepeatGoal, 0),
     };
     return Material(
       color: selected ? _selection : _surface,
@@ -297,7 +311,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
             subtitle:
                 selected && specificDays
                     ? Text(
-                      specificDaysLabel(dots),
+                      specificDaysLabel(context, dots),
                       style: TextStyle(
                         color: _accent,
                         fontFamily: 'monospace',
@@ -314,7 +328,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                   if (selected)
                     Icon(Icons.check_circle, size: 24, color: _accent),
                   if (specificDays)
-                    const Icon(Icons.chevron_right, size: 18, color: _muted),
+                    Icon(Icons.chevron_right, size: 18, color: _muted),
                 ],
               ),
             ),
@@ -325,21 +339,21 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                 _draft.weeklyTarget,
                 1,
                 7,
-                'week',
+                GoalPeriod.weekly,
                 (value) => _update(weeklyTarget: value),
               ),
               GoalPeriod.monthly => _stepper(
                 _draft.monthlyTarget,
                 1,
                 31,
-                'month',
+                GoalPeriod.monthly,
                 (value) => _update(monthlyTarget: value),
               ),
               GoalPeriod.everyFewDays => _stepper(
                 _draft.options.gapDays,
                 2,
                 31,
-                'interval',
+                GoalPeriod.everyFewDays,
                 (value) => _update(gapDays: value),
               ),
               _ => const SizedBox.shrink(),
@@ -353,17 +367,22 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     int value,
     int minimum,
     int maximum,
-    String interval,
+    GoalPeriod period,
     ValueChanged<int> change,
   ) {
-    final rolling = interval == 'interval';
+    final strings = l10n(context);
+    final (interval, target) = switch (period) {
+      GoalPeriod.weekly => (strings.weekUnit, strings.perWeekTarget(value)),
+      GoalPeriod.monthly => (strings.monthUnit, strings.perMonthTarget(value)),
+      _ => (strings.intervalUnit, strings.everyNDays(value)),
+    };
     final buttonStyle = IconButton.styleFrom(
       minimumSize: const Size(52, 48),
       backgroundColor: _surface,
       foregroundColor: _text,
       disabledForegroundColor: _muted.withValues(alpha: 0.45),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      side: const BorderSide(color: _border),
+      side: BorderSide(color: _border),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(64, 0, 15, 12),
@@ -373,41 +392,32 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF1D1D21),
+                color: _isDark ? const Color(0xFF1D1D21) : _background,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      if (rolling) const TextSpan(text: 'Every '),
-                      TextSpan(
-                        text: '$value',
-                        style: const TextStyle(
-                          color: _text,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      TextSpan(text: rolling ? ' days' : ' / $interval'),
-                    ],
+                child: Text(
+                  target,
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
                   ),
-                  style: const TextStyle(color: _muted, fontSize: 14),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 7),
           IconButton(
-            tooltip: 'Decrease $interval target',
+            tooltip: l10n(context).decreasePeriodTarget(interval),
             style: buttonStyle,
             onPressed: value > minimum ? () => change(value - 1) : null,
             icon: const Icon(Icons.remove, size: 18),
           ),
           const SizedBox(width: 7),
           IconButton(
-            tooltip: 'Increase $interval target',
+            tooltip: l10n(context).increasePeriodTarget(interval),
             style: buttonStyle,
             onPressed: value < maximum ? () => change(value + 1) : null,
             icon: const Icon(Icons.add, size: 18),
@@ -418,14 +428,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
   }
 
   List<Widget> _weekdayContent(Habit habit, DateTime today) {
-    const names = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
+    final names = [
+      for (var day = 1; day <= 7; day++) fullWeekday(context, day),
     ];
     final mask = habit.buildRepeat.weekdays;
     final monday = shiftHabitDay(today, 1 - today.weekday);
@@ -433,7 +437,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9),
-        child: _heading('Which days'),
+        child: _heading(l10n(context).whichDays),
       ),
       LayoutBuilder(
         builder:
@@ -460,23 +464,20 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
               spacing: 7,
               runSpacing: 6,
               children: [
-                _preset('Weekdays', repeatWeekdays, mask),
-                _preset('Weekends', repeatWeekends, mask),
-                _preset('Every day', repeatAllDays, mask),
+                _preset(l10n(context).weekdays, repeatWeekdays, mask),
+                _preset(l10n(context).weekends, repeatWeekends, mask),
+                _preset(l10n(context).everyDay, repeatAllDays, mask),
               ],
             ),
             const SizedBox(height: 22),
-            _heading('How it counts'),
+            _heading(l10n(context).howItCounts),
             _panel(
               Padding(
                 padding: const EdgeInsets.all(15),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _streak(
-                      streak,
-                      streak == 1 ? 'day in a row' : 'days in a row',
-                    ),
+                    _streak(streak, l10n(context).daysInARow(streak)),
                     const SizedBox(height: 12),
                     Center(
                       child: ConstrainedBox(
@@ -490,7 +491,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                                     child: Text(
                                       name[0],
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         color: _muted,
                                         fontSize: 11,
                                       ),
@@ -526,17 +527,13 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _body(
-                      'Your streak counts the days you picked, in a row. The other days are free.',
-                    ),
+                    _body(l10n(context).specificDaysStreakHelp),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 12),
-            _body(
-              'Did it on a free day anyway? It shows on the grid and counts in your total.',
-            ),
+            _body(l10n(context).freeDayHelp),
           ],
         ),
       ),
@@ -603,7 +600,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
 
   List<Widget> _quotaContent(Habit habit, DateTime today) {
     final weekly = habit.goalPeriod == GoalPeriod.weekly;
-    final unit = weekly ? 'week' : 'month';
+    final unit = weekly ? l10n(context).weekUnit : l10n(context).monthUnit;
     final target = weekly ? habit.weeklyGoalTarget : habit.monthlyGoalTarget;
     final streak = habit.quotaStreak(today);
     final inPeriods = habit.countsPeriods;
@@ -612,14 +609,14 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
 
     return [
       const SizedBox(height: 20),
-      _heading('Count my streak in'),
+      _heading(l10n(context).countStreakIn),
       _panel(
         Padding(
           padding: const EdgeInsets.all(4),
           child: Row(
             children: [
               Expanded(
-                child: _unit('Days', streak.days, !inPeriods, () {
+                child: _unit(l10n(context).days, streak.days, !inPeriods, () {
                   if (weekly) {
                     _update(countWeeks: false);
                   } else {
@@ -629,7 +626,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
               ),
               Expanded(
                 child: _unit(
-                  weekly ? 'Weeks' : 'Months',
+                  weekly ? l10n(context).weeks : l10n(context).months,
                   streak.periods,
                   inPeriods,
                   () {
@@ -648,8 +645,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
       const SizedBox(height: 8),
       _body(
         inPeriods
-            ? 'Every $unit with $target or more adds one to your streak. Days off inside a good $unit never count against you.'
-            : 'Every day you complete the habit counts, as long as the $unit reaches $target.',
+            ? l10n(context).periodStreakHelp(unit, target)
+            : l10n(context).dailyStreakByPeriodHelp(unit, target),
       ),
       const SizedBox(height: 16),
       _panel(
@@ -659,8 +656,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _fillControl(
-                'Fill in a met $unit',
-                'Once you reach $target, other days in the $unit get a small mark.',
+                l10n(context).fillMetPeriod(unit),
+                l10n(context).fillMetPeriodHelp(target, unit),
                 fill,
                 (value) =>
                     weekly
@@ -680,8 +677,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                       center:
                           fill && (index.isOdd || index == 6) ? _accent : null,
                     ),
-                  const Text(
-                    ' Example',
+                  Text(
+                    l10n(context).example,
                     style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
@@ -715,7 +712,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                   ),
                 ),
                 Text(
-                  'now $count',
+                  l10n(context).nowCount(count),
                   style: TextStyle(
                     fontSize: 12,
                     color: selected ? _accent : _muted,
@@ -732,7 +729,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     final streak = habit.currentStreak(today);
     return [
       const SizedBox(height: 20),
-      _heading('How it counts'),
+      _heading(l10n(context).howItCounts),
       _panel(
         Padding(
           padding: const EdgeInsets.all(15),
@@ -740,16 +737,13 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _fillControl(
-                'Fill in the days between check-ins',
-                'Days you can skip get a small square instead of a dot.',
+                l10n(context).fillBetweenCheckIns,
+                l10n(context).skippableDayMarker,
                 habit.buildRepeat.fillGaps,
                 (value) => _update(fillGaps: value),
               ),
-              const Divider(height: 24, color: _border),
-              _streak(
-                streak,
-                streak == 1 ? 'check-in in a row' : 'check-ins in a row',
-              ),
+              Divider(height: 24, color: _border),
+              _streak(streak, l10n(context).checkInsInARow(streak)),
               const SizedBox(height: 14),
               _rollingGrid(habit, today),
               const SizedBox(height: 12),
@@ -757,20 +751,18 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
                 spacing: 12,
                 runSpacing: 6,
                 children: [
-                  _legend(_accent, 'done'),
+                  _legend(_accent, l10n(context).doneLegend),
                   _legend(
                     habit.buildRepeat.fillGaps ? _scheduled : _muted,
-                    'not needed',
+                    l10n(context).notNeededLegend,
                     size: habit.buildRepeat.fillGaps ? 8 : 3,
                     center: habit.buildRepeat.fillGaps ? _accent : null,
                   ),
-                  _legend(_scheduled, 'missed'),
+                  _legend(_scheduled, l10n(context).missedLegend),
                 ],
               ),
               const SizedBox(height: 14),
-              _body(
-                'Check in at least once every $gap days. You can skip up to ${gap - 1} days in between without losing your streak.',
-              ),
+              _body(l10n(context).gapStreakHelp(gap, gap - 1)),
             ],
           ),
         ),
@@ -849,7 +841,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
           children: [
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _text,
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
@@ -866,7 +858,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
         child: Switch(
           value: value,
           onChanged: change,
-          activeThumbColor: _text,
+          activeThumbColor: _darkForeground,
           activeTrackColor: _accent,
           inactiveThumbColor: _accent,
         ),
@@ -879,8 +871,8 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       Text(
-        '$count',
-        style: const TextStyle(
+        decimal(context, count),
+        style: TextStyle(
           color: _text,
           fontSize: 34,
           fontWeight: FontWeight.w700,
@@ -896,7 +888,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
         children: [
           _cell(color, size, center: center),
           const SizedBox(width: 5),
-          Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+          Text(label, style: TextStyle(color: _muted, fontSize: 12)),
         ],
       );
 
@@ -904,7 +896,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     padding: const EdgeInsets.only(left: 4, bottom: 8),
     child: Text(
       label.toUpperCase(),
-      style: const TextStyle(
+      style: TextStyle(
         color: _muted,
         fontSize: 13,
         fontWeight: FontWeight.w700,
@@ -915,7 +907,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
 
   Widget _body(String label) => Text(
     label,
-    style: const TextStyle(
+    style: TextStyle(
       color: _muted,
       fontSize: 14,
       fontWeight: FontWeight.w600,
@@ -927,7 +919,7 @@ class _RepeatPickerScreenState extends State<RepeatPickerScreen> {
     color: _surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: _border),
+      side: BorderSide(color: _border),
     ),
     clipBehavior: Clip.antiAlias,
     child: child,

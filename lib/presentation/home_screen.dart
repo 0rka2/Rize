@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../l10n/localized.dart';
 import 'package:flutter/services.dart';
 
 import '../data/habit_repository.dart';
+import '../data/habit_notifications.dart';
+import '../data/reminder_check_in.dart' show completeReminderHabit;
 import '../domain/habit.dart';
 import '../domain/habit_category.dart';
 import '../theme/app_colors.dart';
@@ -11,6 +17,7 @@ import 'habit_detail_screen.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'habit_reminders_screen.dart';
 import 'overall_screen.dart';
 import 'recent_habits_table.dart';
 import 'today_timeline.dart';
@@ -20,19 +27,22 @@ String _formatCount(double value) =>
     value == value.truncateToDouble() ? value.toInt().toString() : '$value';
 
 enum _HabitView {
-  progressBars('Progress bars'),
-  heatmaps('Heatmaps'),
-  lastFiveDays('Last 5 days');
+  progressBars,
+  heatmaps,
+  lastFiveDays;
 
-  const _HabitView(this.label);
-
-  final String label;
+  String label(BuildContext context) => switch (this) {
+    _HabitView.progressBars => l10n(context).progressBars,
+    _HabitView.heatmaps => l10n(context).heatmaps,
+    _HabitView.lastFiveDays => l10n(context).lastFiveDays,
+  };
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({required this.repository, super.key});
+  const HomeScreen({required this.repository, this.settings, super.key});
 
   final HabitRepository repository;
+  final Widget? settings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -45,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? _selectedDay;
   Future<void> _habitWrites = Future<void>.value();
   bool _trackingEditorOpen = false;
+  bool _handlingReminderActions = false;
+  bool _reminderActionAvailable = false;
   bool _isLoading = true;
   bool _hasStorageError = false;
   int _selectedTab = 0;
@@ -55,7 +67,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    HabitNotifications.setReminderActionListener(() {
+      _reminderActionAvailable = true;
+      unawaited(_handleReminderActions());
+    }, onSaved: () => unawaited(_loadHabits()));
     _loadHabits();
+  }
+
+  @override
+  void dispose() {
+    HabitNotifications.setReminderActionListener(null);
+    super.dispose();
   }
 
   Future<void> _loadHabits() => _queueHabitWrite(() async {
@@ -67,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
         _hasStorageError = false;
       });
+      unawaited(_syncReminders(habits));
+      unawaited(_handleReminderActions());
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -75,6 +99,66 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     }
   });
+
+  Future<void> _handleReminderActions() async {
+    if (!mounted || _isLoading || _hasStorageError || _handlingReminderActions)
+      return;
+    _handlingReminderActions = true;
+    _reminderActionAvailable = false;
+    try {
+      while (mounted) {
+        final action = await HabitNotifications.takeReminderAction();
+        if (action == null || !mounted) return;
+        await _habitWrites;
+        if (!mounted) return;
+        final habit =
+            _habits
+                .where(
+                  (habit) =>
+                      habit.id == action.habitId && habit.archivedOn == null,
+                )
+                .firstOrNull;
+        if (habit == null) continue;
+
+        final today = DateUtils.dateOnly(DateTime.now());
+        if (action.action == 'open' ||
+            action.day != dayKey(today) ||
+            habit.reminders.isEmpty) {
+          unawaited(_openDetails(habit));
+          continue;
+        }
+
+        final updated = switch (action.action) {
+          'log'
+              when habit.type == HabitType.quit &&
+                  habit.trackingMode == TrackingMode.yesNo =>
+            await _openTrackingEditor(habit.id, today),
+          'log' when habit.trackingMode == TrackingMode.yesNo =>
+            await _completeFromReminder(habit, today),
+          'log' => await _trackHabit(habit, today),
+          'complete' => await _completeFromReminder(habit, today),
+          _ => null,
+        };
+        if (updated != null) await HabitNotifications.dismissReminder(action);
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Could not handle a reminder action: $error');
+    } finally {
+      _handlingReminderActions = false;
+      if (_reminderActionAvailable) unawaited(_handleReminderActions());
+    }
+  }
+
+  Future<Habit?> _completeFromReminder(Habit habit, DateTime day) async {
+    final result = await _saveTrackingChange(
+      habit.id,
+      day,
+      (current) => completeReminderHabit(current, day, DateTime.now()),
+    );
+    return result.openEditor
+        ? _openTrackingEditor(habit.id, day)
+        : result.habit;
+  }
 
   Future<void> _openAddHabit() async {
     await _openHabitEditor();
@@ -101,7 +185,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (deleted == true) return (updated: null, removed: true);
-    return savedHabit == null ? null : (updated: savedHabit, removed: false);
+    final updated = savedHabit;
+    if (mounted && updated != null && updated.reminders.isNotEmpty) {
+      await requestHabitReminderPermissions(context);
+    }
+    return updated == null ? null : (updated: updated, removed: false);
   }
 
   Future<bool> _deleteHabit(String id) => _queueHabitWrite(() async {
@@ -197,17 +285,18 @@ class _HomeScreenState extends State<HomeScreen> {
     if (habit.trackingMode == TrackingMode.yesNo) {
       final result = await _saveTrackingChange(
         habit.id,
+        day,
         (current) => current.toggleDay(day),
       );
       return result.habit;
     }
 
     if (habit.tapAction == TapAction.addOne) {
-      final result = await _saveTrackingChange(habit.id, (current) {
-        return current.countOn(day) < current.dailyTrackingThreshold
-            ? current.addCount(day)
-            : null;
-      });
+      final result = await _saveTrackingChange(
+        habit.id,
+        day,
+        (current) => current.canQuickAddOn(day) ? current.addCount(day) : null,
+      );
       if (!result.openEditor) return result.habit;
     }
 
@@ -217,6 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<Habit?> _setNoteSlip(String id, DateTime day, bool isSlip) async {
     final result = await _saveTrackingChange(
       id,
+      day,
       (habit) => habit.setNoteSlip(day, isSlip),
     );
     return result.habit;
@@ -236,7 +326,8 @@ class _HomeScreenState extends State<HomeScreen> {
       await _habitWrites;
       if (!mounted) return null;
 
-      final habit = _habits.firstWhere((item) => item.id == id);
+      final habit = _habits.where((item) => item.id == id).firstOrNull;
+      if (habit == null) return null;
       final savedHabit = await showModalBottomSheet<Habit>(
         context: context,
         isScrollControlled: true,
@@ -253,6 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onSave: (count, note) async {
                 final result = await _saveTrackingChange(
                   id,
+                  day,
                   (current) {
                     // Preserve a slip already saved through the note editor.
                     if (count == current.countOn(day) &&
@@ -273,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if (!mounted) return null;
       if (savedHabit != null) return savedHabit;
-      final current = _habits.firstWhere((item) => item.id == id);
+      final current = _habits.where((item) => item.id == id).firstOrNull;
       return identical(current, habit) ? null : current;
     } finally {
       _trackingEditorOpen = false;
@@ -282,21 +374,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<({Habit? habit, bool openEditor})> _saveTrackingChange(
     String id,
+    DateTime day,
     Habit? Function(Habit) change, {
     ({String habitId, DateTime day, String content})? note,
-  }) => _queueHabitWrite(() async {
-    if (!mounted) return (habit: null, openEditor: false);
-    final current = _habits.firstWhere((habit) => habit.id == id);
-    final updated = change(current);
-    if (updated == null) return (habit: null, openEditor: true);
-    if (identical(current, updated) && note == null) {
-      return (habit: current, openEditor: false);
-    }
-    final saved = await _saveHabits([
-      for (final habit in _habits) habit.id == id ? updated : habit,
-    ], note: note);
-    return (habit: saved ? updated : null, openEditor: false);
-  });
+  }) {
+    final now = DateTime.now();
+    return _queueHabitWrite(() async {
+      if (!mounted) return (habit: null, openEditor: false);
+      final current = _habits.where((habit) => habit.id == id).firstOrNull;
+      if (current == null) return (habit: null, openEditor: false);
+      final changed = change(current);
+      if (changed == null) return (habit: null, openEditor: true);
+      final updated =
+          identical(current, changed)
+              ? current
+              : current.recordTrackingCompletion(changed, day, now);
+      if (identical(current, updated) && note == null) {
+        return (habit: current, openEditor: false);
+      }
+      final saved = await _saveHabits([
+        for (final habit in _habits) habit.id == id ? updated : habit,
+      ], note: note);
+      return (habit: saved ? updated : null, openEditor: false);
+    });
+  }
 
   Future<T> _queueHabitWrite<T>(Future<T> Function() action) {
     final write = _habitWrites.then((_) => action());
@@ -315,6 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await widget.repository.saveHabits(
         habits,
+        previousHabits: _habits,
         customCategories: customCategories,
         note: note,
       );
@@ -323,11 +425,55 @@ class _HomeScreenState extends State<HomeScreen> {
         _replaceHabits(habits);
         _hasStorageError = false;
       });
+      unawaited(_syncReminders(habits));
       return true;
     } catch (_) {
       if (mounted) setState(() => _hasStorageError = true);
       return false;
     }
+  }
+
+  Future<void> _syncReminders(List<Habit> habits) {
+    final strings = l10n(context);
+    return HabitNotifications.sync(
+      habits,
+      channelName: strings.habitReminders,
+      notificationBody: strings.reminderNotificationBody,
+      logAction: strings.notificationLogHabit,
+      completeAction: strings.complete,
+      amountHint: strings.enterTotal,
+      doneAction: strings.done,
+      increaseAmount: strings.increaseAmount,
+      decreaseAmount: strings.decreaseAmount,
+      locale: Localizations.localeOf(context).toLanguageTag(),
+      unitLabel: (habit) => trackingUnit(context, habit),
+      invalidAmount: strings.reminderInvalidAmount,
+      reviewCheckIn: strings.reminderReviewCheckIn,
+      checkInError: strings.checkInSaveError,
+      incompleteReminderDays: _incompleteReminderDays(habits),
+    );
+  }
+
+  List<String> _incompleteReminderDays(List<Habit> habits) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final end = today.add(const Duration(days: 365));
+    final repeatMarks = {
+      for (final habit in habits)
+        habit.id: habit.repeatMarks(today, end, today: today),
+    };
+    return [
+      for (var offset = 0; offset <= 365; offset++)
+        if (habits.any((habit) {
+          final day = today.add(Duration(days: offset));
+          if (!habit.isActiveOn(day, today: today) ||
+              habit.isCompleteOn(day, today: today) ||
+              repeatMarks[habit.id]!.containsKey(dayKey(day))) {
+            return false;
+          }
+          return true;
+        }))
+          dayKey(today.add(Duration(days: offset))),
+    ];
   }
 
   void _replaceHabits(List<Habit> habits) {
@@ -364,8 +510,8 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     final days = <DateTime, DayCompletion>{};
     for (var day = start; !day.isAfter(end); day = shiftHabitDay(day, 1)) {
-      var completed = 0;
-      var active = 0;
+      final done = <Habit>[];
+      final remaining = <Habit>[];
       for (final habit in _habits) {
         if (!_countsTowardCompletion(
           habit,
@@ -375,10 +521,12 @@ class _HomeScreenState extends State<HomeScreen> {
         )) {
           continue;
         }
-        active++;
-        if (habit.isCompleteOn(day, today: today)) completed++;
+        final group = habit.isCompleteOn(day, today: today) ? done : remaining;
+        group.add(habit);
       }
-      if (active > 0) days[day] = (completed: completed, active: active);
+      if (done.isNotEmpty || remaining.isNotEmpty) {
+        days[day] = DayCompletion(done: done, remaining: remaining);
+      }
     }
     return days;
   }
@@ -448,12 +596,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final categoryEmptyMessage =
         selectedCategory == null
             ? null
-            : 'No matching habits in ${selectedCategory.name}';
+            : l10n(
+              context,
+            ).noMatchingHabits(categoryLabel(context, selectedCategory));
     final showHabitMenus = !_isLoading && unarchivedHabits.isNotEmpty;
 
     return _buildTabs(
       today: today,
-      unarchivedHabits: unarchivedHabits,
       habits: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadHabits,
@@ -476,10 +625,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     filter: _completionFilter,
                     onFilterChanged:
                         (filter) => setState(() => _completionFilter = filter),
-                    completionForDay:
-                        (date) =>
-                            _completionBetween(date, date, today)[date] ??
-                            (completed: 0, active: 0),
+                    completionForDay: (date) {
+                      final result =
+                          _completionBetween(date, date, today)[date];
+                      return (
+                        completed: result?.completed ?? 0,
+                        active: result?.active ?? 0,
+                      );
+                    },
                     onSelectDay:
                         (date) => setState(() {
                           _selectedDay = date == today ? null : date;
@@ -490,12 +643,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               if (showHabitMenus)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    showRecentDays ? 0 : 8,
+                    20,
+                    showRecentDays ? 4 : 12,
+                  ),
                   sliver: SliverToBoxAdapter(
                     child: Row(
                       children: [
                         PopupMenuButton<_HabitView>(
-                          tooltip: 'Change habit view',
+                          tooltip: l10n(context).changeHabitView,
                           onSelected:
                               (view) => setState(() {
                                 if (showRecentDays ||
@@ -510,10 +668,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   CheckedPopupMenuItem(
                                     value: view,
                                     checked: _habitView == view,
-                                    child: Text(view.label),
+                                    child: Text(view.label(context)),
                                   ),
                               ],
-                          child: const _HabitMenuLabel('View'),
+                          child: _HabitMenuLabel(l10n(context).view),
                         ),
                         if (categories.isNotEmpty) ...[
                           const SizedBox(width: 8),
@@ -526,7 +684,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 children: [
                                   for (final category in categories)
                                     _CategoryFilterChip(
-                                      label: category.name,
+                                      label: categoryLabel(context, category),
                                       icon: HabitCategoryIcon(
                                         category: category,
                                       ),
@@ -554,12 +712,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   sliver: SliverToBoxAdapter(child: _StorageMessage()),
                 ),
               if (!canTrack)
-                const SliverPadding(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   sliver: SliverToBoxAdapter(
                     child: Text(
-                      'Read-only · Tracking is available for the past $_editablePastDays days.',
-                      style: TextStyle(color: AppColors.coolGrey),
+                      l10n(context).readOnlyTracking(_editablePastDays),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -578,8 +738,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       emptyMessage:
                           categoryEmptyMessage ??
                           (_completionFilter == HabitCompletionFilter.done
-                              ? 'No done habits today'
-                              : 'No unfinished habits today'),
+                              ? l10n(context).noDoneToday
+                              : l10n(context).noUnfinishedToday),
                       isActiveOn:
                           (habit, date) => habit.isActiveOn(date, today: today),
                       onOpenHabit: _openDetails,
@@ -595,7 +755,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child:
                       isToday && unarchivedHabits.isEmpty
                           ? _EmptyState(onAddHabit: _openAddHabit)
-                          : const Center(child: Text('No habits on this date')),
+                          : Center(child: Text(l10n(context).noHabitsOnDate)),
                 )
               else if (visibleHabits.isEmpty)
                 SliverFillRemaining(
@@ -604,38 +764,24 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       categoryEmptyMessage ??
                           (_completionFilter == HabitCompletionFilter.done
-                              ? 'No done habits on this date'
-                              : 'No unfinished habits on this date'),
+                              ? l10n(context).noDoneOnDate
+                              : l10n(context).noUnfinishedOnDate),
                     ),
                   ),
                 )
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                  sliver: SliverList.builder(
+                  sliver: SliverList.separated(
                     itemCount: visibleHabits.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final habit = visibleHabits[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _HabitCard(
-                          habit: habit,
-                          day: day,
-                          isToday: isToday,
-                          showHeatmap: _habitView == _HabitView.heatmaps,
-                          onOpen: () => _openDetails(habit),
-                          onEditLog:
-                              canTrack
-                                  ? () => _openTrackingEditor(habit.id, day)
-                                  : null,
-                          onTrack:
-                              canTrack
-                                  ? () => _trackTimelineDay(
-                                    habit,
-                                    isToday ? null : day,
-                                  )
-                                  : null,
-                        ),
+                      return _buildHabitCard(
+                        habit,
+                        day,
+                        today,
+                        showHeatmap: _habitView == _HabitView.heatmaps,
                       );
                     },
                   ),
@@ -647,11 +793,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTabs({
-    required Widget habits,
-    required DateTime today,
-    required List<Habit> unarchivedHabits,
+  Widget _buildHabitCard(
+    Habit habit,
+    DateTime day,
+    DateTime today, {
+    required bool showHeatmap,
   }) {
+    final canTrack = _canTrackTimelineDay(day, today);
+    return _HabitCard(
+      habit: habit,
+      day: day,
+      isToday: day == today,
+      showHeatmap: showHeatmap,
+      onOpen: () => _openDetails(habit),
+      onEditLog: canTrack ? () => _openTrackingEditor(habit.id, day) : null,
+      onTrack: canTrack ? () => _trackTimelineDay(habit, day) : null,
+    );
+  }
+
+  Widget _buildTabs({required Widget habits, required DateTime today}) {
+    final colors = Theme.of(context).colorScheme;
+    final settings = widget.settings;
     return Scaffold(
       body: IndexedStack(
         index: _selectedTab,
@@ -661,50 +823,44 @@ class _HomeScreenState extends State<HomeScreen> {
             child: RefreshIndicator(
               onRefresh: _loadHabits,
               child: OverallScreen(
-                habits: unarchivedHabits,
                 today: today,
                 isLoading: _isLoading,
+                habits: _habits,
                 storageMessage:
                     _hasStorageError ? const _StorageMessage() : null,
-                isActiveOn: (habit, day) => habit.isActiveOn(day, today: today),
                 completionBetween:
                     (start, end) => _completionBetween(start, end, today),
                 onOpenHabit: _openDetails,
               ),
             ),
           ),
+          if (settings != null) settings,
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
-        backgroundColor: AppColors.charcoalGrey,
-        indicatorColor: AppColors.burntOrange.withValues(alpha: 0.2),
+        backgroundColor: colors.surface,
+        indicatorColor: colors.primary.withValues(alpha: 0.2),
         height: 64,
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(
-              Icons.home_rounded,
-              color: AppColors.burntOrange,
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded, color: colors.primary),
+            label: l10n(context).habits,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.bar_chart_rounded),
+            selectedIcon: Icon(Icons.bar_chart_rounded, color: colors.primary),
+            label: l10n(context).overall,
+            tooltip: l10n(context).overallPerformance,
+          ),
+          if (settings != null)
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded, color: colors.primary),
+              label: l10n(context).settings,
             ),
-            label: 'Habits',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_rounded),
-            selectedIcon: Icon(
-              Icons.bar_chart_rounded,
-              color: AppColors.burntOrange,
-            ),
-            label: 'Overall',
-            tooltip: 'Overall performance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            label: 'Settings',
-            tooltip: 'Settings coming later',
-            enabled: false,
-          ),
         ],
       ),
     );
@@ -726,6 +882,7 @@ class _CategoryFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return ChoiceChip(
       tooltip: label,
       avatar: icon,
@@ -734,13 +891,13 @@ class _CategoryFilterChip extends StatelessWidget {
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       iconTheme: IconThemeData(
-        color: selected ? AppColors.burntOrange : AppColors.offWhite,
+        color: selected ? colors.primary : colors.onSurface,
       ),
       labelStyle: TextStyle(
-        color: selected ? AppColors.burntOrange : AppColors.offWhite,
+        color: selected ? colors.primary : colors.onSurface,
       ),
-      backgroundColor: AppColors.charcoalGrey,
-      selectedColor: AppColors.burntOrange.withValues(alpha: 0.16),
+      backgroundColor: colors.surface,
+      selectedColor: colors.primary.withValues(alpha: 0.16),
       shape: const StadiumBorder(),
       showCheckmark: false,
       selected: selected,
@@ -756,11 +913,12 @@ class _HabitMenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: ShapeDecoration(
-        color: AppColors.burntOrange.withValues(alpha: 0.16),
+        color: colors.primary.withValues(alpha: 0.16),
         shape: const StadiumBorder(),
       ),
       child: Row(
@@ -771,14 +929,10 @@ class _HabitMenuLabel extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.burntOrange),
+              style: TextStyle(color: colors.primary),
             ),
           ),
-          const Icon(
-            Icons.expand_more_rounded,
-            size: 18,
-            color: AppColors.burntOrange,
-          ),
+          Icon(Icons.expand_more_rounded, size: 18, color: colors.primary),
         ],
       ),
     );
@@ -860,7 +1014,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   }
 
   void _readCount(String value) {
-    final parsed = double.tryParse(value);
+    final parsed = parseDecimal(value);
     setState(() => _count = (parsed ?? 0).clamp(0, 999999).toDouble());
   }
 
@@ -871,11 +1025,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     }
 
     FocusScope.of(context).unfocus();
+    final noteImages = await widget.repository.loadNoteImages(_habit.id);
     final savedNote = await showHabitNoteEditor(
       context,
       day: widget.today,
       habit: _habit,
       notes: {if (_note.isNotEmpty) dayKey(widget.today): _note},
+      imagePaths: noteImages,
       repository: widget.repository,
       allowDateChange: false,
       onSetSlip: _setNoteSlip,
@@ -907,11 +1063,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   Future<void> _saveNote() async {
     if (_isSaving) return;
     if (_note.isEmpty && !canCreateHabitNoteOn(widget.today)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('New notes cannot be added for future dates.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n(context).futureNoteError)));
       return;
     }
     final note = _noteController.text.trim();
@@ -927,9 +1081,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your note could not be saved.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n(context).noteSaveError)));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -981,9 +1135,10 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final accent = Color(_habit.colorValue);
-    final unit = _habit.unit.isEmpty ? 'times' : _habit.unit;
-    final percent = (_progress * 100).round();
+    final savedUnit = trackingUnit(context, _habit);
+    final unit = savedUnit.isEmpty ? l10n(context).times : savedUnit;
     final isToday = dayKey(widget.today) == dayKey(DateTime.now());
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -1003,12 +1158,15 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
             transform: Matrix4.translationValues(0, _dragOffset, 0),
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
             decoration: BoxDecoration(
-              color: const Color(0xFF171719),
+              color:
+                  Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF171719)
+                      : Theme.of(context).scaffoldBackgroundColor,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(30),
               ),
               border: Border.all(
-                color: AppColors.coolGrey.withValues(alpha: 0.16),
+                color: colors.onSurfaceVariant.withValues(alpha: 0.16),
               ),
             ),
             child: SingleChildScrollView(
@@ -1028,7 +1186,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                           width: 48,
                           height: 5,
                           decoration: BoxDecoration(
-                            color: AppColors.coolGrey.withValues(alpha: 0.35),
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.35,
+                            ),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -1067,19 +1227,23 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.coolGrey),
+                                    ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                             const SizedBox(height: 3),
                             Text(
-                              '${isToday ? 'Today  ·  ' : ''}${_dateLabel(widget.today)}',
+                              isToday
+                                  ? l10n(
+                                    context,
+                                  ).todayTrackingDate(_dateLabel(widget.today))
+                                  : _dateLabel(widget.today),
                               style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.coolGrey),
+                                  ?.copyWith(color: colors.onSurfaceVariant),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: l10n(context).close,
                         onPressed: _isSaving ? null : _requestClose,
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -1093,7 +1257,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       children: [
                         _stepButton(
                           Icons.remove_rounded,
-                          'Decrease amount',
+                          l10n(context).decreaseAmount,
                           () => _setCount(_count - 1),
                         ),
                         const SizedBox(width: 10),
@@ -1101,10 +1265,10 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                           child: Container(
                             height: 82,
                             decoration: BoxDecoration(
-                              color: AppColors.charcoalGrey,
+                              color: colors.surface,
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(
-                                color: AppColors.coolGrey.withValues(
+                                color: colors.onSurfaceVariant.withValues(
                                   alpha: 0.15,
                                 ),
                               ),
@@ -1131,7 +1295,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                         _habit.trackingMode ==
                                                 TrackingMode.measure
                                             ? FilteringTextInputFormatter.allow(
-                                              RegExp(r'[0-9.]'),
+                                              RegExp(r'[0-9.,]'),
                                             )
                                             : FilteringTextInputFormatter
                                                 .digitsOnly,
@@ -1154,10 +1318,11 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                                     unit,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(color: AppColors.coolGrey),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1167,7 +1332,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         const SizedBox(width: 10),
                         _stepButton(
                           Icons.add_rounded,
-                          'Increase amount',
+                          l10n(context).increaseAmount,
                           () => _setCount(_count + 1),
                         ),
                       ],
@@ -1178,7 +1343,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     child: LinearProgressIndicator(
                       value: _progress,
                       minHeight: 7,
-                      backgroundColor: AppColors.coolGrey.withValues(
+                      backgroundColor: colors.onSurfaceVariant.withValues(
                         alpha: 0.2,
                       ),
                       color: accent,
@@ -1191,13 +1356,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         child: Text(
                           _goalLabel(unit),
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: AppColors.coolGrey),
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ),
                       Text(
-                        '$percent%',
+                        percent(context, _progress),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.coolGrey,
+                          color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1224,14 +1389,17 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         if (!_isQuit) ...[
                           Expanded(
                             child: _quickButton(
-                              'Goal',
+                              l10n(context).goal,
                               () => _setCount(_habit.target),
                             ),
                           ),
                           const SizedBox(width: 8),
                         ],
                         Expanded(
-                          child: _quickButton('Reset', () => _setCount(0)),
+                          child: _quickButton(
+                            l10n(context).reset,
+                            () => _setCount(0),
+                          ),
                         ),
                       ],
                     ),
@@ -1248,11 +1416,13 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText:
-                            isToday ? "Today's note" : 'Note for this date',
+                            isToday
+                                ? l10n(context).todaysNote
+                                : l10n(context).noteForDate,
                         hintText:
                             isToday
-                                ? 'Add a note about today'
-                                : 'Add a note for this date',
+                                ? l10n(context).addNoteAboutToday
+                                : l10n(context).addNoteForThisDate,
                         border: const OutlineInputBorder(),
                       ),
                     ),
@@ -1261,7 +1431,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                       child: TextButton.icon(
                         onPressed: _isSaving ? null : _saveNote,
                         icon: const Icon(Icons.save_rounded),
-                        label: const Text('Save note'),
+                        label: Text(l10n(context).saveNote),
                       ),
                     ),
                   ],
@@ -1270,10 +1440,8 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        'Your check-in could not be saved. Please try again.',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        l10n(context).checkInSaveError,
+                        style: TextStyle(color: colors.error),
                       ),
                     ),
                   ],
@@ -1284,8 +1452,10 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                         key: const Key('tracking-note'),
                         tooltip:
                             _isEditingNote
-                                ? 'Editing note'
-                                : (_note.isEmpty ? 'Add note' : 'Edit note'),
+                                ? l10n(context).editingNote
+                                : (_note.isEmpty
+                                    ? l10n(context).addNote
+                                    : l10n(context).editNote),
                         onPressed:
                             !_isSaving &&
                                     !_isEditingNote &&
@@ -1315,7 +1485,9 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
                               shape: const StadiumBorder(),
                             ),
                             child: Text(
-                              _isSaving ? 'Saving…' : _saveLabel(unit),
+                              _isSaving
+                                  ? l10n(context).saving
+                                  : _saveLabel(unit),
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
@@ -1339,7 +1511,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
     children: [
       Expanded(
         child: _quickButton(
-          _isQuit ? 'Slip-free' : 'Not done',
+          _isQuit ? l10n(context).slipFree : l10n(context).notDone,
           () => _setCount(0),
           selected: _count == 0,
         ),
@@ -1347,7 +1519,7 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
       const SizedBox(width: 10),
       Expanded(
         child: _quickButton(
-          _isQuit ? 'Slip recorded' : 'Done',
+          _isQuit ? l10n(context).slipRecorded : l10n(context).done,
           () => _setCount(1),
           selected: _count > 0,
         ),
@@ -1362,8 +1534,12 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
         child: OutlinedButton(
           onPressed: _isSaving ? null : onPressed,
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.offWhite,
-            side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.18)),
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            side: BorderSide(
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.18),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(17),
             ),
@@ -1380,9 +1556,17 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   }) => OutlinedButton(
     onPressed: _isSaving ? null : onPressed,
     style: OutlinedButton.styleFrom(
-      foregroundColor: selected ? AppColors.offWhite : AppColors.coolGrey,
-      backgroundColor: selected ? AppColors.charcoalGrey : Colors.transparent,
-      side: BorderSide(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+      foregroundColor:
+          selected
+              ? Theme.of(context).colorScheme.onSurface
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+      backgroundColor:
+          selected ? Theme.of(context).colorScheme.surface : Colors.transparent,
+      side: BorderSide(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+      ),
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(vertical: 13),
     ),
@@ -1390,53 +1574,38 @@ class _DailyTrackingSheetState extends State<_DailyTrackingSheet> {
   );
 
   String _goalLabel(String unit) {
-    if (_hasSavedNoteSlip) return 'Slip recorded';
+    if (_hasSavedNoteSlip) return l10n(context).slipRecorded;
     if (_isQuit && _habit.hasQuitLimit) {
-      return 'Stay under ${_formatCount(_habit.quitLimit)} $unit';
+      return l10n(context).stayUnder(decimal(context, _habit.quitLimit), unit);
     }
-    if (_isQuit) return 'Goal 0 $unit';
-    return 'Goal ${_formatCount(_goal)} $unit';
+    if (_isQuit) return l10n(context).goalZero(unit);
+    return l10n(context).goalAmount(decimal(context, _goal), unit);
   }
 
   String _saveLabel(String unit) {
     if (_isYesNo) {
       final selected = _count > 0;
       return _isQuit
-          ? (selected ? 'Save slip' : 'Save slip-free day')
-          : (selected ? 'Save as done' : 'Save as not done');
+          ? (selected ? l10n(context).saveSlip : l10n(context).saveSlipFree)
+          : (selected ? l10n(context).saveAsDone : l10n(context).saveAsNotDone);
     }
-    return 'Save ${_formatCount(_count)} $unit';
+    return l10n(context).saveAmount(decimal(context, _count), unit);
   }
 
-  String _dateLabel(DateTime date) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]}';
-  }
+  String _dateLabel(DateTime date) => trackingDate(context, date);
 }
 
 class _HabitCard extends StatelessWidget {
+  static const _quitTrackingColor = Color(0xFFFF6B70);
+
   const _HabitCard({
     required this.habit,
     required this.day,
     required this.isToday,
-    required this.showHeatmap,
     required this.onOpen,
-    required this.onEditLog,
-    required this.onTrack,
+    this.showHeatmap = false,
+    this.onEditLog,
+    this.onTrack,
   });
 
   final Habit habit;
@@ -1447,60 +1616,81 @@ class _HabitCard extends StatelessWidget {
   final VoidCallback? onEditLog;
   final VoidCallback? onTrack;
 
-  String _progressLabel(double amount, double threshold, bool complete) {
+  String _progressLabel(
+    BuildContext context,
+    double amount,
+    double threshold,
+    bool complete,
+  ) {
     final isYesNo = habit.trackingMode == TrackingMode.yesNo;
     final status = switch (habit.type) {
-      HabitType.build when isYesNo => complete ? 'Completed' : 'Not completed',
+      HabitType.build when isYesNo =>
+        complete ? l10n(context).completed : l10n(context).notCompleted,
       HabitType.build => null,
       HabitType.quit when habit.isQuitSlipOn(day) =>
         habit.hasQuitLimit && !habit.hasNoteSlipOn(day)
-            ? 'Limit reached'
-            : 'Slip recorded',
-      HabitType.quit when !complete => 'Not started',
-      HabitType.quit when habit.hasQuitLimit => 'Under limit',
-      HabitType.quit => 'Slip-free',
+            ? l10n(context).limitReached
+            : l10n(context).slipRecorded,
+      HabitType.quit when !complete => l10n(context).notStarted,
+      HabitType.quit when habit.hasQuitLimit => l10n(context).underLimit,
+      HabitType.quit => l10n(context).slipFree,
     };
 
     final details = [if (status != null) status];
     if (!isYesNo) {
-      final savedUnit = habit.unit.trim();
-      final unit = savedUnit.isEmpty ? 'times' : savedUnit;
-      details.add('${_formatCount(amount)} / ${_formatCount(threshold)} $unit');
+      final savedUnit = trackingUnit(context, habit).trim();
+      final unit = savedUnit.isEmpty ? l10n(context).times : savedUnit;
+      details.add(
+        '${decimal(context, amount)} / ${decimal(context, threshold)} $unit',
+      );
     }
-    return '${details.join(' · ')}${isToday ? ' today' : ''}';
+    return isToday
+        ? l10n(context).statusToday(details.join(' · '))
+        : details.join(' · ');
   }
 
-  String _trackTooltip(bool complete) {
-    if (onTrack == null) return 'Tracking unavailable for this date';
+  String _trackTooltip(BuildContext context, bool complete) {
+    if (onTrack == null) return l10n(context).trackingUnavailable;
     if (habit.trackingMode != TrackingMode.yesNo) {
-      return isToday ? 'Track today' : 'Track this date';
+      return isToday ? l10n(context).trackToday : l10n(context).trackDate;
     }
     if (habit.type == HabitType.build) {
-      return complete ? 'Mark incomplete' : 'Mark complete';
+      return complete
+          ? l10n(context).markIncomplete
+          : l10n(context).markComplete;
     }
-    if (complete) return 'Record a slip';
-    return isToday ? 'Clear today’s slip' : 'Clear slip';
+    if (complete) return l10n(context).recordSlip;
+    return isToday ? l10n(context).clearTodaySlip : l10n(context).clearSlip;
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final color = Color(habit.colorValue);
+    final isQuit = habit.type == HabitType.quit;
+    final trackingColor = isQuit ? _quitTrackingColor : color;
     final complete = habit.isCompleteOn(day);
     final amount = habit.countOn(day);
+    final showQuitCount = isQuit && amount > 0;
     final threshold = habit.dailyTrackingThreshold;
     final fillStrength = habit.dailyProgressOn(day);
+    final cornerRadius = BorderRadius.circular(22);
+    final outlineColor =
+        onTrack == null
+            ? colors.onSurfaceVariant.withValues(alpha: 0.38)
+            : trackingColor;
     return Material(
-      color: AppColors.charcoalGrey,
-      borderRadius: BorderRadius.circular(22),
+      color: colors.surface,
+      borderRadius: cornerRadius,
       child: InkWell(
         onTap: onOpen,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: cornerRadius,
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: cornerRadius,
             border: Border.all(
-              color: AppColors.coolGrey.withValues(alpha: 0.16),
+              color: colors.onSurfaceVariant.withValues(alpha: 0.16),
             ),
           ),
           child: Column(
@@ -1531,37 +1721,56 @@ class _HabitCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          _progressLabel(amount, threshold, complete),
+                          _progressLabel(context, amount, threshold, complete),
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.coolGrey),
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: 54,
-                    height: 54,
+                  SizedBox.square(
+                    dimension: 54,
                     child: GestureDetector(
-                      // A disabled check button should not open habit details.
+                      // A disabled tracking button should not open habit details.
                       onTap: onTrack == null ? () {} : null,
                       behavior: HitTestBehavior.opaque,
                       excludeFromSemantics: true,
                       child: IconButton.filled(
-                        tooltip: _trackTooltip(complete),
+                        tooltip: _trackTooltip(context, complete),
                         onPressed: onTrack,
                         onLongPress: onEditLog,
                         style: IconButton.styleFrom(
-                          backgroundColor: color.withValues(
-                            alpha: 0.2 + 0.8 * fillStrength,
-                          ),
+                          backgroundColor:
+                              complete ? trackingColor : Colors.transparent,
+                          disabledBackgroundColor:
+                              complete ? null : Colors.transparent,
                           foregroundColor:
-                              fillStrength >= 0.5 ? AppColors.carbon : color,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(17),
-                          ),
+                              complete ? AppColors.carbon : trackingColor,
+                          side:
+                              complete
+                                  ? BorderSide.none
+                                  : BorderSide(color: outlineColor),
+                          shape: const CircleBorder(),
                         ),
-                        icon: const Icon(Icons.check_rounded, size: 30),
+                        icon:
+                            showQuitCount
+                                ? FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    decimal(context, amount),
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                )
+                                : Icon(
+                                  isQuit || complete
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                  size: 30,
+                                ),
                       ),
                     ),
                   ),
@@ -1582,7 +1791,9 @@ class _HabitCard extends StatelessWidget {
                     value: fillStrength,
                     minHeight: 4,
                     borderRadius: BorderRadius.circular(2),
-                    backgroundColor: AppColors.coolGrey.withValues(alpha: 0.16),
+                    backgroundColor: colors.onSurfaceVariant.withValues(
+                      alpha: 0.16,
+                    ),
                     color: color,
                     trackGap: 0,
                     stopIndicatorRadius: 0,
@@ -1611,18 +1822,18 @@ class _EmptyState extends StatelessWidget {
           width: 76,
           height: 76,
           decoration: BoxDecoration(
-            color: AppColors.charcoalGrey,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(26),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.spa_outlined,
-            color: AppColors.burntOrange,
+            color: Theme.of(context).colorScheme.primary,
             size: 36,
           ),
         ),
         const SizedBox(height: 22),
         Text(
-          'Small steps start here',
+          l10n(context).emptyHabitsTitle,
           textAlign: TextAlign.center,
           style: Theme.of(
             context,
@@ -1630,17 +1841,17 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Choose one thing you’d like to make part of your day.',
+          l10n(context).emptyHabitsSubtitle,
           textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: AppColors.coolGrey),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: onAddHabit,
           icon: const Icon(Icons.add_rounded),
-          label: const Text('Add your first habit'),
+          label: Text(l10n(context).addFirstHabit),
         ),
       ],
     ),
@@ -1655,12 +1866,12 @@ class _StorageMessage extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: AppColors.charcoalGrey,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
     ),
-    child: const Text(
-      'Your changes may not have been saved. Please try again.',
-      style: TextStyle(color: AppColors.burntOrange),
+    child: Text(
+      l10n(context).storageError,
+      style: TextStyle(color: Theme.of(context).colorScheme.primary),
     ),
   );
 }

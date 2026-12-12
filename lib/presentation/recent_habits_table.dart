@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 import 'habit_icons.dart';
 
 const _tileRadius = 8.0;
@@ -15,7 +16,7 @@ class RecentHabitsTable extends StatelessWidget {
     required this.onOpenHabit,
     required this.onTrackDay,
     required this.onEditDay,
-    this.emptyMessage = 'No habits',
+    this.emptyMessage,
     super.key,
   });
 
@@ -25,10 +26,11 @@ class RecentHabitsTable extends StatelessWidget {
   final ValueChanged<Habit> onOpenHabit;
   final void Function(Habit, DateTime) onTrackDay;
   final void Function(Habit, DateTime) onEditDay;
-  final String emptyMessage;
+  final String? emptyMessage;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final days = List.generate(5, (index) => shiftHabitDay(today, index - 4));
     final dates = MaterialLocalizations.of(context);
     final range =
@@ -36,7 +38,9 @@ class RecentHabitsTable extends StatelessWidget {
             ? '${dates.formatShortMonthDay(days.first)} – ${dates.formatShortMonthDay(today)}'
             : '${dates.formatShortDate(days.first)} – ${dates.formatShortDate(today)}';
     final border = BorderSide(
-      color: AppColors.coolGrey.withValues(alpha: 0.16),
+      color: Theme.of(
+        context,
+      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
     );
     final textTheme = Theme.of(context).textTheme;
 
@@ -46,7 +50,7 @@ class RecentHabitsTable extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Last 5 days',
+                l10n(context).lastFiveDays,
                 style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -58,7 +62,7 @@ class RecentHabitsTable extends StatelessWidget {
                 range,
                 textAlign: TextAlign.end,
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.coolGrey,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ),
@@ -66,7 +70,7 @@ class RecentHabitsTable extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Material(
-          color: AppColors.charcoalGrey,
+          color: colors.surface,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -88,9 +92,9 @@ class RecentHabitsTable extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
-                          '${habits.length} ${habits.length == 1 ? 'habit' : 'habits'}',
+                          l10n(context).habitCount(habits.length),
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.coolGrey,
+                            color: colors.onSurfaceVariant,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -112,15 +116,14 @@ class RecentHabitsTable extends StatelessWidget {
         if (habits.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: Text(emptyMessage),
+            child: Text(emptyMessage ?? l10n(context).noHabits),
           ),
       ],
     );
   }
 
-  static const _weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-
   Widget _dateHeading(BuildContext context, DateTime day, double tileSize) {
+    final colors = Theme.of(context).colorScheme;
     final dates = MaterialLocalizations.of(context);
     final isToday = day == today;
     final textTheme = Theme.of(context).textTheme;
@@ -133,19 +136,24 @@ class RecentHabitsTable extends StatelessWidget {
         decoration:
             isToday
                 ? BoxDecoration(
-                  color: AppColors.burntOrange.withValues(alpha: 0.12),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 )
                 : null,
         child: Semantics(
-          label: '${isToday ? 'Today, ' : ''}${dates.formatFullDate(day)}',
+          label:
+              isToday
+                  ? l10n(context).todayDate(dates.formatFullDate(day))
+                  : dates.formatFullDate(day),
           excludeSemantics: true,
           child: Column(
             children: [
               Text(
-                _weekdays[day.weekday - 1],
+                shortWeekday(context, day.weekday, compact: true),
                 style: textTheme.labelMedium?.copyWith(
-                  color: isToday ? AppColors.burntOrange : AppColors.coolGrey,
+                  color: isToday ? colors.primary : colors.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -153,7 +161,7 @@ class RecentHabitsTable extends StatelessWidget {
               Text(
                 dates.formatDecimal(day.day),
                 style: textTheme.titleSmall?.copyWith(
-                  color: isToday ? AppColors.burntOrange : AppColors.offWhite,
+                  color: isToday ? colors.primary : colors.onSurface,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -209,10 +217,11 @@ class RecentHabitsTable extends StatelessWidget {
                       ),
                       Text(
                         '🔥$streakCount',
-                        semanticsLabel:
-                            '$streakCount ${streak == 1 ? 'day' : 'days'} streak',
+                        semanticsLabel: l10n(
+                          context,
+                        ).recentStreak(l10n(context).dayCount(streak)),
                         style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.coolGrey,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -267,15 +276,16 @@ class _DayMarker extends StatelessWidget {
     final complete = progress == 1;
     final partial = progress > 0 && !complete;
     final status = switch ((active, slip, complete, partial, repeat)) {
-      (false, _, _, _, _) => 'Not started',
-      (_, true, _, _, _) => 'Slip recorded',
-      (_, _, _, true, _) when habit.type == HabitType.quit =>
-        '${(progress * 100).round()}% of daily allowance left',
-      (_, _, true, _, _) => 'Complete',
-      (_, _, _, true, _) => 'In progress',
-      (_, _, _, _, RepeatMark.free) => 'Day off',
-      (_, _, _, _, RepeatMark.filled) => 'Covered by repeat',
-      _ => 'Incomplete',
+      (false, _, _, _, _) => l10n(context).notStarted,
+      (_, true, _, _, _) => l10n(context).slipRecorded,
+      (_, _, _, true, _) when habit.type == HabitType.quit => l10n(
+        context,
+      ).allowanceLeft((progress * 100).round()),
+      (_, _, true, _, _) => l10n(context).complete,
+      (_, _, _, true, _) => l10n(context).inProgress,
+      (_, _, _, _, RepeatMark.free) => l10n(context).dayOff,
+      (_, _, _, _, RepeatMark.filled) => l10n(context).coveredByRepeat,
+      _ => l10n(context).incomplete,
     };
     final muted = !active || repeat != null;
     final date = MaterialLocalizations.of(context).formatFullDate(day);

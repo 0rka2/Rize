@@ -34,6 +34,8 @@ const BuildRepeatOptions defaultBuildRepeat = (
   fillGaps: false,
 );
 
+typedef HabitReminder = ({int minuteOfDay, int weekdays});
+
 class HabitSettings {
   const HabitSettings({
     required this.name,
@@ -50,6 +52,7 @@ class HabitSettings {
     required this.weeklyGoalTarget,
     required this.monthlyGoalTarget,
     this.buildRepeat = defaultBuildRepeat,
+    this.reminders = const [],
     this.categories = const [],
   });
 
@@ -67,6 +70,7 @@ class HabitSettings {
   final int weeklyGoalTarget;
   final int monthlyGoalTarget;
   final BuildRepeatOptions buildRepeat;
+  final List<HabitReminder> reminders;
   final List<HabitCategory> categories;
 }
 
@@ -87,9 +91,11 @@ class Habit {
     this.weeklyGoalTarget = 1,
     this.monthlyGoalTarget = 1,
     this.buildRepeat = defaultBuildRepeat,
+    this.reminders = const [],
     this.startDate,
     this.archivedOn,
     this.dailyCounts = const {},
+    this.completionTimes = const {},
     this.noteSlipDays = const {},
     this.categories = const [],
   });
@@ -109,13 +115,17 @@ class Habit {
   final int weeklyGoalTarget;
   final int monthlyGoalTarget;
   final BuildRepeatOptions buildRepeat;
+  final List<HabitReminder> reminders;
   final DateTime? startDate;
   final DateTime? archivedOn;
   final Map<String, num> dailyCounts;
+  final Map<String, DateTime> completionTimes;
   final Set<String> noteSlipDays;
   final List<HabitCategory> categories;
 
   double countOn(DateTime day) => (dailyCounts[dayKey(day)] ?? 0).toDouble();
+
+  DateTime? completionTimeOn(DateTime day) => completionTimes[dayKey(day)];
 
   bool isActiveOn(DateTime day, {required DateTime today}) {
     final key = dayKey(day);
@@ -134,6 +144,11 @@ class Habit {
 
   double get dailyTrackingThreshold =>
       type == HabitType.quit ? quitLimit : target;
+
+  bool canQuickAddOn(DateTime day) =>
+      trackingMode != TrackingMode.yesNo &&
+      tapAction == TapAction.addOne &&
+      countOn(day) < dailyTrackingThreshold;
 
   bool get hasQuitLimit => trackingMode != TrackingMode.yesNo && quitLimit > 0;
 
@@ -183,13 +198,49 @@ class Habit {
       ).isBefore(shiftHabitDay(startDate ?? today ?? DateTime.now(), 0)) ||
       dailyCounts.containsKey(dayKey(day));
 
-  bool isCompleteOn(DateTime day, {DateTime? today}) {
-    if (type == HabitType.quit) {
-      return !isQuitSlipOn(day) && _hasStartedOn(day, today: today);
-    }
+  bool isCompleteOn(
+    DateTime day, {
+    DateTime? today,
+    bool allowAtQuitLimit = false,
+  }) {
     final count = countOn(day);
+    if (type == HabitType.quit) {
+      final withinLimit =
+          meetsQuitLimit(count) ||
+          (allowAtQuitLimit && hasQuitLimit && count == quitLimit);
+      return withinLimit &&
+          !hasNoteSlipOn(day) &&
+          _hasStartedOn(day, today: today);
+    }
     if (trackingMode == TrackingMode.yesNo) return count > 0;
     return count >= target;
+  }
+
+  Habit recordTrackingCompletion(Habit updated, DateTime day, DateTime now) {
+    final key = dayKey(day);
+    final today = shiftHabitDay(now.toLocal(), 0);
+    if (!updated.isCompleteOn(day, today: today, allowAtQuitLimit: true)) {
+      if (!completionTimes.containsKey(key)) return updated;
+      return updated.copyWith(
+        completionTimes: {...completionTimes}..remove(key),
+      );
+    }
+
+    // A quit habit can already be complete before its first explicit check-in.
+    final firstQuitCheckIn =
+        type == HabitType.quit &&
+        !completionTimes.containsKey(key) &&
+        !dailyCounts.containsKey(key) &&
+        updated.dailyCounts.containsKey(key);
+    if (key != dayKey(today) ||
+        (isCompleteOn(day, today: today, allowAtQuitLimit: true) &&
+            !firstQuitCheckIn)) {
+      return updated;
+    }
+
+    return updated.copyWith(
+      completionTimes: {...completionTimes, key: now.toUtc()},
+    );
   }
 
   Habit addCount(DateTime day) {
@@ -523,8 +574,10 @@ class Habit {
     int? weeklyGoalTarget,
     int? monthlyGoalTarget,
     BuildRepeatOptions? buildRepeat,
+    List<HabitReminder>? reminders,
     DateTime? startDate,
     Map<String, num>? dailyCounts,
+    Map<String, DateTime>? completionTimes,
     Set<String>? noteSlipDays,
     List<HabitCategory>? categories,
   }) => Habit(
@@ -543,9 +596,11 @@ class Habit {
     weeklyGoalTarget: weeklyGoalTarget ?? this.weeklyGoalTarget,
     monthlyGoalTarget: monthlyGoalTarget ?? this.monthlyGoalTarget,
     buildRepeat: buildRepeat ?? this.buildRepeat,
+    reminders: reminders ?? this.reminders,
     startDate: startDate ?? this.startDate,
     archivedOn: archivedOn,
     dailyCounts: dailyCounts ?? this.dailyCounts,
+    completionTimes: completionTimes ?? this.completionTimes,
     noteSlipDays: noteSlipDays ?? this.noteSlipDays,
     categories: categories ?? this.categories,
   );
@@ -566,6 +621,7 @@ class Habit {
     weeklyGoalTarget: settings.weeklyGoalTarget,
     monthlyGoalTarget: settings.monthlyGoalTarget,
     buildRepeat: settings.buildRepeat,
+    reminders: settings.reminders,
     categories: settings.categories,
   );
 }

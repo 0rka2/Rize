@@ -2,13 +2,15 @@ import 'package:flutter/cupertino.dart'
     show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
 
+import '../l10n/localized.dart';
+
 import '../data/habit_repository.dart';
 import '../domain/habit.dart';
-import '../theme/app_colors.dart';
 import 'habit_category_picker.dart';
 import 'habit_heatmap.dart';
 import 'habit_icons.dart';
 import 'habit_note_editor.dart';
+import 'habit_reminders_screen.dart' show habitReminderTime;
 import 'habit_trend.dart';
 import 'repeat_picker_screen.dart' show specificDaysLabel;
 
@@ -43,6 +45,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   late DateTime _selectedDay;
   late DateTime _visibleMonth;
   Map<String, String> _notes = {};
+  Map<String, String> _noteImages = {};
   bool _loadingNotes = true;
   bool _noteError = false;
 
@@ -59,9 +62,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   Future<void> _loadNotes() async {
     try {
       final notes = await widget.repository.loadNotes(_habit.id);
+      final images = await widget.repository.loadNoteImages(_habit.id);
       if (!mounted) return;
       setState(() {
         _notes = notes;
+        _noteImages = images;
         _loadingNotes = false;
         _noteError = false;
       });
@@ -104,21 +109,31 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       day: day,
       habit: _habit,
       notes: _notes,
+      imagePaths: _noteImages,
       repository: widget.repository,
       allowDateChange: allowDateChange,
       onSetSlip: widget.onSetSlipDay == null ? null : _setSlipForDay,
     );
     if (savedNote == null || !mounted) return;
 
-    _applyNoteChange(dayKey(savedNote.day), savedNote.content);
+    _applyNoteChange(
+      dayKey(savedNote.day),
+      savedNote.content,
+      savedNote.imagePath,
+    );
   }
 
-  void _applyNoteChange(String key, String content) {
+  void _applyNoteChange(String key, String content, String? imagePath) {
     setState(() {
       if (content.isEmpty) {
         _notes.remove(key);
       } else {
         _notes[key] = content;
+      }
+      if (imagePath == null) {
+        _noteImages.remove(key);
+      } else {
+        _noteImages[key] = imagePath;
       }
       _noteError = false;
     });
@@ -175,7 +190,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Choose Date',
+                    l10n(context).chooseDate,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
@@ -191,11 +206,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, chosenMonth),
-                    child: const Text('Go'),
+                    child: Text(l10n(context).go),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+                    child: Text(l10n(context).cancel),
                   ),
                 ],
               ),
@@ -259,36 +274,31 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final color = Color(_habit.colorValue);
     final textTheme = Theme.of(context).textTheme;
     final sectionHeading = textTheme.titleLarge?.copyWith(
       fontWeight: FontWeight.w700,
     );
     final recentNotes = _sortedNotes().take(3).toList();
+    final reminders = _habit.reminders;
     final showEmptyNotes = !_loadingNotes && !_noteError && recentNotes.isEmpty;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final heatmapStart = _heatmapStart(today);
     final streak = _habit.calendarDayStreak(today);
-    final bestStreak = _habit.bestCalendarDayStreak(today);
-    final monthlyDays = _habit.successfulDaysInPeriod(
+    final (goalTitle, goalLabel, goalReached) = _repeatProgress(
+      context,
+      _habit,
       today,
-      GoalPeriod.monthly,
-      today: today,
     );
-    final monthlyLabel = switch (_habit.type) {
-      HabitType.build => 'Completed this month',
-      HabitType.quit when _habit.hasQuitLimit => 'Days under limit this month',
-      HabitType.quit => 'Slip-free days this month',
-    };
-    final (goalTitle, goalLabel, goalReached) = _repeatProgress(_habit, today);
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        title: const Text('Habit detail'),
+        title: Text(l10n(context).habitDetail),
         actions: [
           IconButton(
-            tooltip: 'Edit habit',
+            tooltip: l10n(context).editHabit,
             onPressed: _editHabit,
             icon: const Icon(Icons.edit_outlined),
           ),
@@ -325,7 +335,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                         Text(
                           _habit.description,
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.coolGrey,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -334,17 +344,37 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 ),
               ],
             ),
-            if (_habit.categories.isNotEmpty) ...[
+            if (reminders.isNotEmpty || _habit.categories.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
+                  if (reminders.isNotEmpty)
+                    Chip(
+                      avatar: Icon(
+                        Icons.alarm_outlined,
+                        size: 18,
+                        semanticLabel:
+                            reminders.length == 1
+                                ? l10n(context).reminders
+                                : null,
+                      ),
+                      label: Text(
+                        reminders.length == 1
+                            ? habitReminderTime(
+                              reminders.single.minuteOfDay,
+                            ).format(context)
+                            : l10n(context).reminderCount(reminders.length),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   for (final category in _habit.categories)
                     Chip(
                       avatar: HabitCategoryIcon(category: category),
                       label: Text(
-                        category.name,
+                        categoryLabel(context, category),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -354,30 +384,16 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             ],
             const SizedBox(height: 16),
             HabitProgressIndicators(
-              streakLabel: '$streak ${streak == 1 ? 'day' : 'days'}',
+              streakLabel: l10n(context).dayCount(streak),
               goalTitle: goalTitle,
               goalLabel: goalLabel,
               goalReached: goalReached,
               color: color,
             ),
-            const SizedBox(height: 8),
-            DefaultTextStyle.merge(
-              style: textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    'Best streak · $bestStreak ${bestStreak == 1 ? 'day' : 'days'}',
-                  ),
-                  Text('$monthlyLabel · $monthlyDays'),
-                ],
-              ),
-            ),
             const SizedBox(height: 12),
             Semantics(
               header: true,
-              child: Text('History', style: sectionHeading),
+              child: Text(l10n(context).history, style: sectionHeading),
             ),
             const SizedBox(height: 8),
             _HeatmapCard(
@@ -415,22 +431,22 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text('Notes', style: sectionHeading),
+                    child: Text(l10n(context).notes, style: sectionHeading),
                   ),
                 ),
                 if (!showEmptyNotes) ...[
                   Text(
-                    '${_notes.length}',
+                    decimal(context, _notes.length),
                     key: const Key('notes-count'),
                     style: textTheme.titleMedium?.copyWith(
-                      color: AppColors.coolGrey,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(width: 10),
                   TextButton.icon(
                     onPressed: _openAllNotes,
                     icon: const Icon(Icons.chevron_right_rounded),
-                    label: const Text('All notes'),
+                    label: Text(l10n(context).allNotes),
                     iconAlignment: IconAlignment.end,
                   ),
                 ],
@@ -440,10 +456,10 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             Container(
               padding: const EdgeInsets.all(17),
               decoration: BoxDecoration(
-                color: AppColors.charcoalGrey,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: AppColors.coolGrey.withValues(alpha: 0.16),
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.16),
                 ),
               ),
               child: Column(
@@ -458,6 +474,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     for (final entry in recentNotes)
                       _NotePreviewCard(
                         entry: entry,
+                        hasImage: _noteImages.containsKey(entry.key),
                         onTap: () => _editNoteForDay(_dateFromKey(entry.key)),
                       ),
                 ],
@@ -465,9 +482,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             ),
             if (_noteError) ...[
               const SizedBox(height: 12),
-              const Text(
-                'Your note could not be saved or loaded. Please try again.',
-                style: TextStyle(color: AppColors.burntOrange),
+              Text(
+                l10n(context).noteSaveLoadError,
+                style: TextStyle(color: colors.primary),
               ),
             ],
           ],
@@ -484,8 +501,9 @@ class _EmptyNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final accentBackground = AppColors.burntOrange.withValues(alpha: 0.14);
+    final accentBackground = colors.primary.withValues(alpha: 0.14);
 
     return Row(
       children: [
@@ -496,10 +514,7 @@ class _EmptyNotes extends StatelessWidget {
             color: accentBackground,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Icon(
-            Icons.edit_note_rounded,
-            color: AppColors.burntOrange,
-          ),
+          child: Icon(Icons.edit_note_rounded, color: colors.primary),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -507,16 +522,16 @@ class _EmptyNotes extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'No notes yet',
+                l10n(context).noNotesYet,
                 style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'What went well? What got in the way?',
+                l10n(context).notePrompt,
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.coolGrey,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -524,11 +539,11 @@ class _EmptyNotes extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         IconButton(
-          tooltip: 'Add note',
+          tooltip: l10n(context).addNote,
           onPressed: onAdd,
           style: IconButton.styleFrom(
             backgroundColor: accentBackground,
-            foregroundColor: AppColors.burntOrange,
+            foregroundColor: colors.primary,
           ),
           icon: const Icon(Icons.add_rounded),
         ),
@@ -559,6 +574,7 @@ class HabitNotesScreen extends StatefulWidget {
 
 class _HabitNotesScreenState extends State<HabitNotesScreen> {
   late Map<String, String> _notes;
+  Map<String, String> _noteImages = {};
   late Habit _habit;
   bool _loading = true;
   bool _loadError = false;
@@ -574,9 +590,11 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
   Future<void> _loadNotes() async {
     try {
       final notes = await widget.repository.loadNotes(widget.habit.id);
+      final images = await widget.repository.loadNoteImages(widget.habit.id);
       if (!mounted) return;
       setState(() {
         _notes = notes;
+        _noteImages = images;
         _loading = false;
         _loadError = false;
       });
@@ -602,6 +620,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       day: day,
       habit: _habit,
       notes: _notes,
+      imagePaths: _noteImages,
       repository: widget.repository,
       allowDateChange: allowDateChange,
       onSetSlip: widget.onSetSlipDay == null ? null : _setSlipForDay,
@@ -615,6 +634,11 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       updated.remove(key);
     } else {
       updated[key] = content;
+    }
+    if (savedNote.imagePath == null) {
+      _noteImages.remove(key);
+    } else {
+      _noteImages[key] = savedNote.imagePath!;
     }
     setState(() => _notes = updated);
     widget.onNotesChanged(Map.of(updated));
@@ -641,18 +665,18 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Notes'),
+          Text(l10n(context).notes),
           Text(
             _habit.name,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.coolGrey),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
       actions: [
         IconButton(
-          tooltip: 'Add note for a date',
+          tooltip: l10n(context).addNoteForDate,
           onPressed: _addNote,
           icon: const Icon(Icons.add_rounded),
         ),
@@ -666,11 +690,13 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                 children: [
                   if (_loadError)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Notes could not be loaded. Showing the last available notes.',
-                        style: TextStyle(color: AppColors.burntOrange),
+                        l10n(context).notesLoadError,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
                     ),
                   if (_notes.isEmpty)
@@ -678,9 +704,13 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                       padding: const EdgeInsets.only(top: 36),
                       child: Center(
                         child: Text(
-                          'No notes yet. Tap + to add one.',
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: AppColors.coolGrey),
+                          l10n(context).noNotesYetHelp,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyLarge?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     )
@@ -688,6 +718,7 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
                     for (final entry in _sortedNotes)
                       _FullNoteCard(
                         entry: entry,
+                        hasImage: _noteImages.containsKey(entry.key),
                         dateLabel: _dateLabel(entry.key),
                         onEdit: () => _editNote(_dateFromKey(entry.key)),
                       ),
@@ -700,11 +731,13 @@ class _HabitNotesScreenState extends State<HabitNotesScreen> {
 class _FullNoteCard extends StatelessWidget {
   const _FullNoteCard({
     required this.entry,
+    required this.hasImage,
     required this.dateLabel,
     required this.onEdit,
   });
 
   final MapEntry<String, String> entry;
+  final bool hasImage;
   final String dateLabel;
   final VoidCallback onEdit;
 
@@ -718,16 +751,24 @@ class _FullNoteCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.fromLTRB(16, 12, 10, 14),
         decoration: BoxDecoration(
-          color: AppColors.charcoalGrey,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+          border: Border.all(
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.circle, size: 8, color: AppColors.coolGrey),
+                Icon(
+                  Icons.circle,
+                  size: 8,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -737,11 +778,15 @@ class _FullNoteCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Edit note',
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                ),
+                if (hasImage)
+                  Tooltip(
+                    message: l10n(context).noteImageAttached,
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
             Text(
@@ -758,9 +803,14 @@ class _FullNoteCard extends StatelessWidget {
 }
 
 class _NotePreviewCard extends StatelessWidget {
-  const _NotePreviewCard({required this.entry, required this.onTap});
+  const _NotePreviewCard({
+    required this.entry,
+    required this.hasImage,
+    required this.onTap,
+  });
 
   final MapEntry<String, String> entry;
+  final bool hasImage;
   final VoidCallback onTap;
 
   @override
@@ -777,21 +827,38 @@ class _NotePreviewCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.carbon,
+            color: Theme.of(context).scaffoldBackgroundColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: AppColors.coolGrey.withValues(alpha: 0.14),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.14),
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.coolGrey,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (hasImage)
+                    Tooltip(
+                      message: l10n(context).noteImageAttached,
+                      child: Icon(
+                        Icons.image_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(
@@ -819,19 +886,16 @@ class _EarlierStartDateDialog extends StatelessWidget {
       context,
     ).formatMediumDate(date);
     return AlertDialog(
-      title: const Text('Start tracking earlier?'),
-      content: Text(
-        'Days from $formattedDate on will count as clean — your streak and '
-        'graph will start there.',
-      ),
+      title: Text(l10n(context).startEarlier),
+      content: Text(l10n(context).startEarlierNotice(formattedDate)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(l10n(context).cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: Text('Start from $formattedDate'),
+          child: Text(l10n(context).startFrom(formattedDate)),
         ),
       ],
     );
@@ -862,9 +926,13 @@ class _HeatmapCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
     decoration: BoxDecoration(
-      color: AppColors.charcoalGrey,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+      border: Border.all(
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+      ),
     ),
     child: HabitHeatmap(
       habit: habit,
@@ -941,21 +1009,26 @@ class _CalendarCardState extends State<_CalendarCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final localToday = DateUtils.dateOnly(DateTime.now());
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final weekdays = [
+      for (var day = 1; day <= 7; day++) shortWeekday(context, day),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
-        color: AppColors.charcoalGrey,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.coolGrey.withValues(alpha: 0.16)),
+        border: Border.all(
+          color: colors.onSurfaceVariant.withValues(alpha: 0.16),
+        ),
       ),
       child: Column(
         children: [
           Row(
             children: [
               IconButton(
-                tooltip: 'Previous month',
+                tooltip: l10n(context).previousMonth,
                 onPressed: widget.onPreviousMonth,
                 icon: const Icon(Icons.chevron_left_rounded),
               ),
@@ -975,7 +1048,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                 ),
               ),
               IconButton(
-                tooltip: 'Next month',
+                tooltip: l10n(context).nextMonth,
                 onPressed: widget.onNextMonth,
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
@@ -985,11 +1058,11 @@ class _CalendarCardState extends State<_CalendarCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Amount / limit · Bar shows how much is left',
+                l10n(context).allowanceBar,
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: AppColors.coolGrey),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           Row(
@@ -1000,7 +1073,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.coolGrey,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -1042,7 +1115,7 @@ class _CalendarCardState extends State<_CalendarCard> {
             child: TextButton.icon(
               onPressed: () => widget.onSelectDay(localToday),
               icon: const Icon(Icons.today_rounded, size: 18),
-              label: const Text('Today'),
+              label: Text(l10n(context).today),
             ),
           ),
         ],
@@ -1133,8 +1206,9 @@ class _CalendarDayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final accent = Color(habit.colorValue);
-    final warning = Theme.of(context).colorScheme.error;
+    final warning = colors.error;
     final isQuit = habit.type == HabitType.quit;
     final amount = habit.countOn(day);
     final threshold = habit.dailyTrackingThreshold;
@@ -1149,23 +1223,31 @@ class _CalendarDayCell extends StatelessWidget {
     final showCovered = showDetails && coveredByRepeat;
 
     final status = switch ((isQuit, complete, slip)) {
-      (true, _, true) when habit.hasNoteSlipOn(day) => 'Slip recorded',
+      (true, _, true) when habit.hasNoteSlipOn(day) =>
+        l10n(context).slipRecorded,
       (true, _, true) when numeric && amount > threshold =>
-        'Daily limit exceeded',
-      (true, _, true) => numeric ? 'Daily limit reached' : 'Slip recorded',
-      (true, true, _) => numeric ? 'Below daily limit' : 'Slip-free',
-      (false, true, _) => numeric ? 'Daily goal reached' : 'Completed',
-      (false, false, _) when showRatio && amount > 0 => 'In progress',
-      _ => showCovered ? 'Covered by Repeat' : null,
+        l10n(context).dailyLimitExceeded,
+      (true, _, true) =>
+        numeric ? l10n(context).dailyLimitReached : l10n(context).slipRecorded,
+      (true, true, _) =>
+        numeric ? l10n(context).belowDailyLimit : l10n(context).slipFree,
+      (false, true, _) =>
+        numeric ? l10n(context).dailyGoalReached : l10n(context).completed,
+      (false, false, _) when showRatio && amount > 0 =>
+        l10n(context).inProgress,
+      _ => showCovered ? l10n(context).coveredByRepeatCapitalized : null,
     };
-    final unit = habit.unit.trim();
+    final unit = trackingUnit(context, habit).trim();
     final details = [
       MaterialLocalizations.of(context).formatFullDate(day),
       if (showRatio)
-        '${_exactAmount(amount)} of ${_exactAmount(threshold)}'
-            '${unit.isEmpty ? '' : ' $unit'}',
+        l10n(context).progressOf(
+          decimal(context, amount),
+          decimal(context, threshold),
+          unit.isEmpty ? '' : ' $unit',
+        ),
       if (status != null) status,
-      if (showNote) 'Has note',
+      if (showNote) l10n(context).hasNote,
     ];
 
     return Semantics(
@@ -1192,25 +1274,21 @@ class _CalendarDayCell extends StatelessWidget {
               children: [
                 Expanded(
                   child: _label(
-                    '${day.day}',
+                    decimal(context, day.day),
                     _dateSize,
-                    showDetails ? AppColors.offWhite : AppColors.coolGrey,
+                    showDetails ? colors.onSurface : colors.onSurfaceVariant,
                   ),
                 ),
                 if (showNote)
-                  const Icon(
-                    Icons.notes_rounded,
-                    size: 9,
-                    color: AppColors.offWhite,
-                  ),
+                  Icon(Icons.notes_rounded, size: 9, color: colors.onSurface),
               ],
             ),
             if (showRatio) ...[
               const SizedBox(height: _detailGap),
               _label(
-                '${_compactAmount(amount)}/${_compactAmount(threshold)}',
+                '${_compactAmount(context, amount)}/${_compactAmount(context, threshold)}',
                 _detailSize,
-                slip ? warning : AppColors.offWhite,
+                slip ? warning : colors.onSurface,
               ),
               const SizedBox(height: _detailGap),
               SizedBox(
@@ -1222,7 +1300,7 @@ class _CalendarDayCell extends StatelessWidget {
                         value: habit.dailyProgressOn(day),
                         minHeight: 3,
                         borderRadius: BorderRadius.circular(2),
-                        backgroundColor: (slip ? warning : AppColors.offWhite)
+                        backgroundColor: (slip ? warning : colors.onSurface)
                             .withValues(alpha: slip ? 0.38 : 0.20),
                         color: accent,
                         trackGap: 0,
@@ -1240,9 +1318,9 @@ class _CalendarDayCell extends StatelessWidget {
                       const SizedBox(width: 2),
                       Expanded(
                         child: _label(
-                          'Covered',
+                          l10n(context).covered,
                           _detailSize,
-                          AppColors.coolGrey,
+                          colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -1258,7 +1336,11 @@ class _CalendarDayCell extends StatelessWidget {
               ),
             ] else if (showCovered) ...[
               const SizedBox(height: _detailGap),
-              _label('Covered', _detailSize, AppColors.coolGrey),
+              _label(
+                l10n(context).covered,
+                _detailSize,
+                colors.onSurfaceVariant,
+              ),
             ],
           ],
         ),
@@ -1280,49 +1362,67 @@ class _CalendarDayCell extends StatelessWidget {
     ),
   );
 
-  static String _exactAmount(double value) =>
-      value.toString().replaceFirst(RegExp(r'\.0$'), '');
-
-  static String _compactAmount(double value) {
+  static String _compactAmount(BuildContext context, double value) {
     if (value > 0 && value < 0.01) return value.toStringAsExponential(1);
+    if (Localizations.localeOf(context).languageCode != 'en' && value >= 1000) {
+      return compactDecimal(context, value);
+    }
     final (scaled, decimals, suffix) = switch (value) {
       >= 1000000 => (value / 1000000, 1, 'M'),
       >= 1000 => (value / 1000, 1, 'k'),
       _ => (value, 2, ''),
     };
-    return '${scaled.toStringAsFixed(decimals).replaceFirst(RegExp(r'\.?0+$'), '')}$suffix';
+    return '${decimal(context, double.parse(scaled.toStringAsFixed(decimals)))}$suffix';
   }
 }
 
-(String, String, bool) _repeatProgress(Habit habit, DateTime today) {
+(String, String, bool) _repeatProgress(
+  BuildContext context,
+  Habit habit,
+  DateTime today,
+) {
   switch (habit.goalPeriod) {
     case GoalPeriod.none:
       if (habit.type == HabitType.build) {
-        return ('Repeat', 'No repeat goal', false);
+        return (l10n(context).repeat, l10n(context).noRepeatGoal, false);
       }
       return (
-        'Repeat',
-        habit.hasQuitLimit ? 'Everyday' : 'Slip-free days',
+        l10n(context).repeat,
+        habit.hasQuitLimit
+            ? l10n(context).everyday
+            : l10n(context).slipFreeDays,
         false,
       );
     case GoalPeriod.daily:
-      return ('Repeat', 'Every day', false);
+      return (l10n(context).repeat, l10n(context).everyDay, false);
     case GoalPeriod.specificDays:
-      return ('Repeat', specificDaysLabel(habit.buildRepeat.weekdays), false);
+      return (
+        l10n(context).repeat,
+        specificDaysLabel(context, habit.buildRepeat.weekdays),
+        false,
+      );
     case GoalPeriod.everyFewDays:
-      return ('Repeat', 'Every ${habit.buildRepeat.gapDays} days', false);
+      return (
+        l10n(context).repeat,
+        l10n(context).everyNDays(habit.buildRepeat.gapDays),
+        false,
+      );
     case GoalPeriod.weekly:
     case GoalPeriod.monthly:
       final weekly = habit.goalPeriod == GoalPeriod.weekly;
       final target = weekly ? habit.weeklyGoalTarget : habit.monthlyGoalTarget;
-      final title = weekly ? 'Weekly goal' : 'Monthly goal';
+      final title =
+          weekly ? l10n(context).weeklyGoal : l10n(context).monthlyGoal;
       final progress = habit.successfulDaysInPeriod(
         today,
         habit.goalPeriod,
         today: today,
       );
-      final unit = target == 1 ? 'day' : 'days';
-      return (title, '$progress / $target $unit', progress >= target);
+      return (
+        title,
+        '${decimal(context, progress)} / ${l10n(context).dayCount(target)}',
+        progress >= target,
+      );
   }
 }
 
